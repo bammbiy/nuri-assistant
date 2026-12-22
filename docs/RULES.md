@@ -57,6 +57,7 @@ tests/           test_<영역>.py (ui_smoke: 앱을 띄워 메뉴의 창을 모�
 assets/characters/<id>/        상반신 프레임 405×344 + 원본 시트 2장 (reference_sheet, reference_expressions)
 assets/characters/<id>/full/   전신 프레임 405×480
 tools/build_frames.py          원본 시트 → 정렬된 프레임 (캐릭터별 좌표는 CHARACTERS 설정, 의존성은 tools/requirements-frames.txt)
+tools/puppet.py                시험용: 레이어 PSD(See-through)나 PNG 레이어 폴더 → 2.5D 대기 동작 프레임·미리보기 (앱 연결 전)
 tools/key_alpha.py             프레임 알파를 0/255로 (Windows 투명 창의 검은 테두리 방지, 여러 번 돌려도 같음)
 research_notes/                웹 조사 작업 메모 (git 제외), reports/ 조사 보고서
 .claude/agents/                서브 에이전트: searcher·helper(Haiku), worker·reviewer(Sonnet), expert(Opus). 분담은 CLAUDE.md
