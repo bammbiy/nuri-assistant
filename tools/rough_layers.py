@@ -3,11 +3,14 @@ for tools/puppet.py. A stand-in until real layered art (See-through PSD) is avai
 
     pip install -r tools/requirements-frames.txt
     python tools/rough_layers.py all layers/          # or one or more character ids
-    python tools/puppet.py layers/sera out/sera --eyes ...   # exact command is printed
+    python tools/puppet.py layers/sera out/sera --motion all
 
-Writes "00 back hair.png", "01 whole.png" and "01 whole_blink.png" per character.
+Writes "00 back hair.png", "01 whole.png", its versions with the eyes closed ("_blink") and
+without a mouth ("_quiet"), the same three for each expression ("01 whole@angry.png", see
+tools/faces.py) and puppet.json with the eye and mouth positions.
 """
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +18,8 @@ from PIL import Image, ImageDraw
 from rembg import new_session, remove
 from scipy import ndimage
 
-from build_frames import ASSETS, CHARACTERS, harden, largest
+from build_frames import ASSETS, CHARACTERS, EXPRESSION_ORDER, harden, largest
+from faces import FORM, HANDS_UP, SHUT, draw_mouth, erase_mouth, express
 
 # Outline of the body (shoulder, sleeve, front curls) where hair passes behind it, from the
 # neck outward and down, in px of the cropped bust. The path snaps to the dark line nearby.
@@ -38,7 +42,7 @@ OUTLINES = {
     # Side ponytail on the right only; the left side is a raised hand.
     "hinata": dict(
         right=((605, 590), (640, 597), (665, 617), (674, 634), (685, 645), (695, 670), (707, 710), (722, 770))),
-    "sakura": dict(
+    "sakura": dict(edge=18, lag=0.15,  # hair ends right on the puffed sleeves
         left=((257, 571), (227, 554), (221, 562), (192, 557), (180, 575), (176, 600), (181, 625), (167, 640),
               (155, 670), (147, 705)),
         right=((593, 580), (610, 565), (632, 556), (637, 562), (667, 558), (679, 580), (680, 600), (676, 625),
@@ -61,7 +65,8 @@ LINE = 3      # half thickness of the line, kept with the body
 # lashes. Akane's and Shizuku's boxes start below their thick lashes.
 LIDS = {"akane": (0.24, 11), "shizuku": (0.24, 9)}
 LID = (0.1, 3)
-EDGE = 18     # ... but not this close to the background
+FACE_LID = (0.14, 5)  # expression panels are not measured one by one, so their lids are larger
+EDGE = 9      # ... but not this close to the background (wide puffed sleeves need more)
 UNDER = 26    # hair continued behind the body, so swaying opens no gap
 
 
@@ -175,7 +180,7 @@ def split(name, out, session):
     under = ~behind & (gap < UNDER) & (pixels[..., 3] > 200)
     under[: int(top)] = False
     # Not beside open background: swinging outward, it would peek out past a sleeve.
-    under &= ndimage.distance_transform_edt(pixels[..., 3] > 40) > EDGE
+    under &= ndimage.distance_transform_edt(pixels[..., 3] > 40) > outline.get("edge", EDGE)
     hair = pixels.copy()
     hair[under] = pixels[near_y[under], near_x[under]]
     hair[..., 3] = np.where(behind | under, hair[..., 3], 0)
@@ -186,16 +191,29 @@ def split(name, out, session):
         return Image.fromarray(rest)
 
     eyes = [(x0 - ox, x1 - ox, y0 - oy, y1 - oy) for x0, x1, y0, y1 in base["blink"]]
-    closed = close_eyes(image, eyes, (round(mid_x), round(mid_y + 0.05 * dist)), LIDS.get(name, LID))
+    bridge = (round(mid_x), round(mid_y + 0.05 * dist))
+    mid = (mid_x, mid_y)
 
     out.mkdir(parents=True, exist_ok=True)
     Image.fromarray(hair).save(out / "00 back hair.png")
-    body(image).save(out / "01 whole.png")
-    body(closed).save(out / "01 whole_blink.png")
-    sway = " --sway {} {}".format(*outline["sway"]) if "sway" in outline else ""
+    mouths = {}
+    for face in ("neutral", *EXPRESSION_ORDER):
+        stem = "01 whole" if face == "neutral" else f"01 whole@{face}"
+        picture = np.array(image) if face == "neutral" else express(np.array(image), name, face, mid, dist)
+        quiet, (mouth_x, mouth_y) = erase_mouth(picture, mid, dist)
+        mouths[face] = (round(mouth_x, 3), round(mouth_y, 3))
+        if (name, face) in HANDS_UP:
+            center = (mid_x + mouth_x * dist, mid_y + mouth_y * dist)
+            picture = draw_mouth(quiet, center, dist, 0.2, 0.035, FORM[face])
+        body(picture).save(out / f"{stem}.png")
+        body(quiet).save(out / f"{stem}_quiet.png")
+        if (name, face) not in SHUT:
+            lid = LIDS.get(name, LID if face == "neutral" else FACE_LID)
+            body(close_eyes(Image.fromarray(picture), eyes, bridge, lid)).save(out / f"{stem}_blink.png")
     energy, mirror = MOODS[name]
-    sway += f" --energy {energy}" + " --mirror" * mirror
-    print(f"python tools/puppet.py {out} out/{name} --eyes {mid_x:g} {mid_y:g} {dist:g}{sway}")
+    facts = dict(eyes=(mid_x, mid_y, dist), sway=outline.get("sway"), energy=energy, mirror=mirror, lag=outline.get("lag"), mouths=mouths)
+    (out / "puppet.json").write_text(json.dumps(facts, indent=1), encoding="utf-8")
+    print(f"python tools/puppet.py {out} out/{name} --motion all")
 
 
 def main():

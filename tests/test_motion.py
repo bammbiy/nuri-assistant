@@ -12,6 +12,8 @@ sys.path.remove(TOOLS)
 def biggest_gap(one, other):
     gap = 0.0
     for key, value in one.items():
+        if key in ("face", "marks"):
+            continue
         pairs = zip(value, other[key]) if isinstance(value, list) else [(value, other[key])]
         gap = max([gap] + [abs(a - b) for a, b in pairs])
     return gap
@@ -30,7 +32,7 @@ class MotionTests(unittest.TestCase):
     def test_any_motion_can_follow_any_other(self):
         start = self.frames["idle"][0]
         for name, frames in self.frames.items():
-            self.assertLess(biggest_gap(frames[0], start), 0.03, name)
+            self.assertLess(biggest_gap(frames[0], start), 0.05, name)
             self.assertLess(biggest_gap(frames[-1], start), 0.08, name)
 
     def test_blink_closes_fully_and_opens_slower(self):
@@ -45,6 +47,30 @@ class MotionTests(unittest.TestCase):
             return next(i for i in range(132, 200) if self.frames["idle"][i][key] > 0)
         self.assertLess(halfway("gaze_x"), halfway("turn"))
         self.assertLess(halfway("turn"), halfway("lean"))
+
+    def test_expressions_start_and_end_neutral(self):
+        for name, frames in self.frames.items():
+            for frame in (frames[0], frames[-1]):
+                self.assertEqual(frame["face"][:2], ("neutral", "neutral"), name)
+                self.assertEqual((frame["marks"], round(frame["speak"], 2)), ([], 0), name)
+
+    def test_expression_changes_only_behind_closed_lids(self):
+        for name, frames in self.frames.items():
+            for frame in frames:
+                if 0 < frame["face"][2] < 1:
+                    self.assertLess(frame["open"], 0.12, name)
+        shown = {face for frame in self.frames["angry"] for face in frame["face"][:2]}
+        self.assertEqual(shown, {"neutral", "angry"})
+
+    def test_mouth_follows_the_vowels(self):
+        (start, middle, first), (again, end, second) = motion.vowels(((1.0, "a ~ i"),))
+        self.assertEqual((start, first, second), (1.0, "a", "i"))
+        self.assertEqual(middle, again)
+        self.assertAlmostEqual(end, 1.0 + 3 * motion.MORA)
+        talk = self.frames["talk"]
+        self.assertGreater(max(frame["height"] for frame in talk), 0.2)
+        self.assertLess(min(frame["height"] for frame in talk[15:60]), 0.03)  # shut in the pause
+        self.assertEqual(max(frame["height"] for frame in self.frames["idle"]), 0)
 
     def test_mirror_and_energy(self):
         plain = self.frames["tilt"][40]

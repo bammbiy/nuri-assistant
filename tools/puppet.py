@@ -3,18 +3,22 @@
     pip install -r tools/requirements-frames.txt
     python tools/puppet.py nuri.psd out/                      # PSD written by See-through
     python tools/puppet.py layers/ out/ --eyes 452.8 360 125  # folder of same-size PNG layers
-    python tools/puppet.py layers/ out/ --eyes ... --motion nod   # or tilt, shake, bounce, all
+    python tools/puppet.py layers/ out/ --motion angry shy    # any names in motion.MOTIONS, or all
 
 Writes out/idle_000.png ... (same size and eye position as the frames of build_frames.py)
 and out/idle.webp as a preview. Layers are named after See-through's tags ("back hair", "face",
 "irides", ...). In a folder, "00 back hair.png", "01 whole.png" sort from back to front, and
 a "whole" layer means everything that was not separated. "whole_blink.png" beside
 "whole.png" supplies the closed lids; the open eyes are squashed over it on the way down.
-tools/rough_layers.py makes such folders from the character sheets.
+tools/rough_layers.py makes such folders from the character sheets, with a puppet.json that
+supplies --eyes and the other options, and with "01 whole@angry.png" etc. for expressions and
+"_quiet" versions without a mouth, on which speech is drawn (see tools/faces.py). Layers from a
+PSD have neither yet: they move, but keep one expression.
 
 How the character moves over time is in tools/motion.py; this file only bends the picture.
 """
 import argparse
+import json
 import re
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -24,9 +28,10 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-from build_frames import CHARACTERS, H, W, clean, place
+from build_frames import CHARACTERS, EYE_OUT, H, W, clean, place
+from faces import MARKS, draw_mark, draw_mouth
 from key_alpha import FADE_ROWS, key_alpha
-from motion import HOP, LEAN, MOTIONS, NOD, SHIFT, TILT, TURN, simulate
+from motion import HOP, LAG, LEAN, MOTIONS, NOD, SHIFT, TILT, TURN, simulate
 
 FPS = 30
 EYE_PX = CHARACTERS["nuri"]["eye_px"]  # output eye distance, shared by every character
@@ -57,7 +62,7 @@ def tag_of(name):
 def read_layers(source):
     """Back-to-front list of (tag, RGBA image, blink image or None), all on one canvas."""
     if source.is_dir():
-        found = [path for path in sorted(source.glob("*.png")) if not path.stem.endswith("_blink")]
+        found = [path for path in sorted(source.glob("*.png")) if not re.search("@|_blink$|_quiet$", path.stem)]
         layers = []
         for path in found:
             closed = path.with_name(f"{path.stem}_blink.png")
@@ -75,6 +80,18 @@ def read_layers(source):
         canvas.paste(layer.topil().convert("RGBA"), layer.offset)
         layers.append((tag_of(layer.name), canvas, None))
     return layers
+
+
+def read_faces(source):
+    """{expression: (picture, closed eyes or None, without mouth)} for the "whole" layer."""
+    faces = {}
+    for path in source.glob("*whole*_quiet.png") if source.is_dir() else ():
+        stem = path.stem.removesuffix("_quiet")
+        closed = path.with_name(f"{stem}_blink.png")
+        faces[stem.partition("@")[2] or "neutral"] = tuple(
+            Image.open(each).convert("RGBA") if each.exists() else None
+            for each in (path.with_name(f"{stem}.png"), closed, path))
+    return faces
 
 
 def find_eyes(layers):
@@ -124,6 +141,10 @@ def displacement(tag, x, y, pose, flat, sway=SWAY):
         fringe = np.exp(-(x / 0.95) ** 2 - ((y + 0.62) / 0.3) ** 2)
         dx = dx + 0.6 * pose["hair"][0] * fringe
         dy = dy + 0.25 * pose["bob"] * fringe
+    # Cheeks blow up, and the chin follows the jaw while speaking.
+    cheeks = np.exp(-((np.abs(x) - 0.62) / 0.3) ** 2 - ((y - 0.55) / 0.28) ** 2)
+    dx = dx + 0.085 * pose["puff"] * np.sign(x) * cheeks
+    dy = dy + 0.16 * pose["height"] * pose["speak"] * np.exp(-(x / 0.55) ** 2 - ((y - 0.95) / 0.22) ** 2)
     if tag in HAIR or tag == "whole":
         # A cowlick above the crown.
         up = np.clip(-2.0 - y, 0, None)
@@ -197,8 +218,23 @@ def draw_eyes(image, closed, mask, boxes, pose, dist):
     return Image.fromarray(opened.clip(0, 255).astype(np.uint8))
 
 
+def draw_face(expression, faces, mouths, pose, eyes):
+    """The whole picture with one expression, its lids and its mouth."""
+    mid_x, mid_y, dist = eyes
+    picture, closed, quiet, lids = faces[expression]
+    out = np.array(draw_eyes(picture, closed, *lids, pose, dist) if closed else picture)
+    speak = float(smooth(pose["speak"], 0.35, 0.65))  # quick: two mouths must not show at once
+    if speak > 0:
+        x, y = mouths[expression]
+        area = np.s_[int(mid_y + 0.36 * dist):int(mid_y + 0.95 * dist), int(mid_x - 0.48 * dist):int(mid_x + 0.48 * dist)]
+        drawn = draw_mouth(np.array(quiet), (mid_x + x * dist, mid_y + y * dist), dist,
+                           max(pose["width"], 0.05), pose["height"], pose["form"])
+        out[area] = (out[area] * (1 - speak) + drawn[area] * speak).astype(np.uint8)
+    return out
+
+
 def render(pose):
-    layers, eyes, sway, lids_of = SCENE
+    layers, eyes, sway, lids_of, faces, mouths = SCENE
     mid_x, mid_y, dist = eyes
     width, height = layers[0][1].size
     rows = np.arange(height, dtype=np.float32)[:, None]
@@ -214,7 +250,13 @@ def render(pose):
         if tag == "irides":
             dx, dy = dx + pose["gaze_x"] * GAZE[0], dy + pose["gaze_y"] * GAZE[1]
         dx, dy = stretch(dx), stretch(dy)
-        if lids:
+        if tag == "whole" and faces:
+            before, after, change = pose["face"]
+            image = draw_face(before if change < 1 else after, faces, mouths, pose, eyes)
+            if 0 < change < 1:
+                following = draw_face(after, faces, mouths, pose, eyes)
+                image = (image * (1 - change) + following * change).astype(np.uint8)
+        elif lids:
             image = draw_eyes(image, closed, *lids, pose, dist)
         elif tag in EYES and pose["open"] < 0.98:
             lid = mid_y + 0.13 * dist  # squash toward the lower lid
@@ -229,7 +271,15 @@ def render(pose):
     alpha = np.maximum(out[..., 3:], 1e-3)
     out[..., :3] = np.clip(out[..., :3] * 255 / alpha, 0, 255)
     frame = place(Image.fromarray(np.clip(out + 0.5, 0, 255).astype(np.uint8)), (mid_x, mid_y), EYE_PX / dist)
-    return key_alpha(clean(frame), FADE_ROWS)
+    frame = clean(frame)
+    for name, age, left in pose["marks"]:
+        _, (x, y), (drift_x, drift_y) = MARKS[name]
+        at = np.array([[x]]), np.array([[y]])
+        dx, dy = displacement("mark", *at, pose, flat)
+        k = EYE_PX
+        spot = (EYE_OUT[0] + (x + dx.item() + drift_x * age) * k, EYE_OUT[1] + (y + dy.item() + drift_y * age) * k)
+        frame = draw_mark(frame, name, spot, k, age, left)
+    return key_alpha(frame, FADE_ROWS)
 
 
 def _share(*scene):
@@ -238,40 +288,57 @@ def _share(*scene):
     SCENE = scene
 
 
+def load(source, eyes=None, sway=None):
+    """Everything render() needs, and the facts of puppet.json."""
+    layers, faces = read_layers(source), read_faces(source)
+    if not layers:
+        raise SystemExit(f"no layers in {source}")
+    facts = source / "puppet.json"
+    facts = json.loads(facts.read_text(encoding="utf-8")) if source.is_dir() and facts.exists() else {}
+    eyes = tuple(eyes or facts.get("eyes") or find_eyes(layers))
+    # Shrink very large pictures first: anything past 2x the output only costs time. Rows far
+    # below the visible bust only cost time too.
+    ratio = min(2 * EYE_PX / eyes[2], 1)
+    ratio = ratio if ratio < 0.95 else 1
+    eyes = tuple(v * ratio for v in eyes)
+    size = tuple(round(v * ratio) for v in layers[0][1].size)
+    keep = min(size[1], round(eyes[1] + 2.6 * eyes[2]))
+
+    def fit(image):
+        if image and ratio < 1:
+            image = image.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
+        return image and image.crop((0, 0, size[0], keep))
+
+    layers = [(tag, fit(image), fit(closed)) for tag, image, closed in layers]
+    lids = [eye_boxes(image, closed) if closed else None for _, image, closed in layers]
+    faces = {name: [fit(image) for image in images] for name, images in faces.items()}
+    faces = {name: (image, closed, quiet, eye_boxes(image, closed) if closed else None)
+             for name, (image, closed, quiet) in faces.items()}
+    return (layers, eyes, tuple(sway or facts.get("sway") or SWAY), lids, faces, facts.get("mouths", {})), facts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("source", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--eyes", type=float, nargs=3, metavar=("MID_X", "MID_Y", "DISTANCE"))
-    parser.add_argument("--sway", type=float, nargs=2, default=SWAY, metavar=("START", "FULL"),
+    parser.add_argument("--sway", type=float, nargs=2, metavar=("START", "FULL"),
                         help="where back hair swings, in eye distances from the face; lower for short hair")
-    parser.add_argument("--motion", choices=[*MOTIONS, "all"], default="idle")
+    parser.add_argument("--motion", nargs="+", choices=[*MOTIONS, "all"], default=["idle"])
     parser.add_argument("--fps", type=int, default=FPS)
-    parser.add_argument("--energy", type=float, default=1.0, help="size of the movements, 1 = normal")
+    parser.add_argument("--energy", type=float, help="size of the movements, 1 = normal")
     parser.add_argument("--mirror", action="store_true", help="swap left and right in the motion")
     args = parser.parse_args()
-    layers = read_layers(args.source)
-    if not layers:
-        raise SystemExit(f"no layers in {args.source}")
-    print("layers, back to front:", ", ".join(tag for tag, _, _ in layers))
-    eyes = tuple(args.eyes) if args.eyes else find_eyes(layers)
-    # Shrink very large pictures first: anything past 2x the output only costs time.
-    ratio = 2 * EYE_PX / eyes[2]
-    if ratio < 0.95:
-        size = tuple(round(v * ratio) for v in layers[0][1].size)
-        fit = lambda image: image and image.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
-        layers = [(tag, fit(image), fit(blink)) for tag, image, blink in layers]
-        eyes = tuple(v * ratio for v in eyes)
-    # Rows far below the visible bust only cost time.
-    keep = min(layers[0][1].height, round(eyes[1] + 2.6 * eyes[2]))
-    crop = lambda image: image and image.crop((0, 0, image.width, keep))
-    layers = [(tag, crop(image), crop(closed)) for tag, image, closed in layers]
-    lids = [eye_boxes(image, closed) if closed else None for _, image, closed in layers]
+    scene, facts = load(args.source, args.eyes, args.sway)
+    print("layers, back to front:", ", ".join(tag for tag, _, _ in scene[0]))
+    energy = args.energy or facts.get("energy", 1.0)
+    lag = facts.get("lag") or LAG
+    mirror = args.mirror or facts.get("mirror", False)
     cv2.setNumThreads(1)  # the processes already use every core
     args.out.mkdir(parents=True, exist_ok=True)
-    with ProcessPoolExecutor(initializer=_share, initargs=(layers, eyes, tuple(args.sway), lids)) as pool:
-        for motion in MOTIONS if args.motion == "all" else [args.motion]:
-            frames = list(pool.map(render, simulate(motion, args.fps, args.energy, args.mirror)))
+    with ProcessPoolExecutor(initializer=_share, initargs=scene) as pool:
+        for motion in MOTIONS if "all" in args.motion else args.motion:
+            frames = list(pool.map(render, simulate(motion, args.fps, energy, mirror, lag), chunksize=4))
             shown = []
             for i, frame in enumerate(frames):
                 frame.save(args.out / f"{motion}_{i:03}.png")
