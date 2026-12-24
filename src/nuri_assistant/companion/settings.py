@@ -67,6 +67,11 @@ class CompanionSettings:
     notify_occasion: bool = True
     # A full-screen app in front (game, video): no optional lines and no re-raising over it.
     fullscreen_quiet: bool = True
+    # Games (Windows, program names only): lines at the start and end, a nudge every N minutes (0 = off),
+    # and whether that nudge may come up over a full-screen game for a few seconds.
+    game_watch: bool = True
+    game_nag_minutes: int = 120
+    game_over_fullscreen: bool = False
     privacy_shown: bool = False
     # Optional extras: a line on the hour (8-23 o'clock), and a lighter app for slow PCs
     # (no voice, fewer idle animations, shorter context for the model).

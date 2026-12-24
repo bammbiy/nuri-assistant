@@ -98,7 +98,8 @@ class RoutineMixin:
         tomorrow = start + timedelta(days=1)
         text, headline = compose_wrapup(self.persona, self.focus_log.summary(start, tomorrow),
                                         self.todos.done_between(start, tomorrow),
-                                        self.schedule.between(tomorrow, tomorrow + timedelta(days=1)))
+                                        self.schedule.between(tomorrow, tomorrow + timedelta(days=1)),
+                                        self.games.played_on(now.date()))
         self.say(text, "happy")
         self.speak(headline)
         self._last_routine_line = time.monotonic()
@@ -204,7 +205,9 @@ class RoutineMixin:
             return
         now = datetime.now()
         focusing = self.focus_timer.state(now).phase == "focus"
-        quiet = not self._optional_ok() or focusing
+        # The game nudge does the break reminder's job while a game runs.
+        gaming = self.game_tracker.game is not None and self.settings.game_nag_minutes > 0
+        quiet = not self._optional_ok() or focusing or gaming
         for index, (kind, minutes) in enumerate(self.presence.update(now, idle, quiet)):
             if kind == "welcome_back" and not self.settings.notify_welcome:
                 continue

@@ -31,7 +31,7 @@ python src/run_nuri.py --autostart  # 윈도우 시작 때 쓰는 실행(비서 
 python -m nuri_assistant [--classic]   # 같은 실행 (src/ 안에서, 또는 pip install -e . 뒤 어디서나. 설치하면 nuri-assistant 명령도 생김)
 pip install -e .[dev]             # 선택: 개발용 설치(ruff). 그림이 assets/에 있어서 편집 설치(-e)만 지원
 python -m unittest discover -s tests                         # 저장소 루트에서 (테스트는 src.nuri_assistant 로 import)
-python -W error::ResourceWarning -m unittest discover -s tests   # SQLite 연결 누수까지 잡기 (현재 327개, tkinter·화면이 없으면 UI 스모크 6개는 건너뜀)
+python -W error::ResourceWarning -m unittest discover -s tests   # SQLite 연결 누수까지 잡기 (현재 341개, tkinter·화면이 없으면 UI 스모크 7개는 건너뜀)
 python -m ruff check src tests tools   # 규칙은 pyproject.toml의 [tool.ruff.lint]
 python tools/build_exe.py         # Windows 실행 파일 묶음(dist/NuriAssistant/, pyinstaller 필요). 빌드 뒤 --selfcheck로 켜지는지 확인
 pip install -r tools/requirements-frames.txt                 # 프레임 생성 도구용 (앱에는 필요 없음)
@@ -50,7 +50,7 @@ python tools/build_frames.py nuri|sera|yuki|akane|shizuku|hinata|sakura|reika [�
 ## 구조 (요약, 상세는 docs/RULES.md "구조")
 
 - `src/run_nuri.py` 진입점, `src/nuri_assistant/app.py`의 `main()`
-- `src/nuri_assistant/`: `companion/`(페르소나·Ollama·대화 루프·도구 라우팅·친밀도), `schedule/`(일정·날짜 해석·캘린더 읽기) `todo/` `focus/` `memo/` `pricewatch/` `weather/` `fun/` `pcwatch/` `presence/` `voice/` `puppet/`(움직이는 2.5D)(영역별 저장소·도구·순수 로직), `classic/`(파일 이름 정리 도구), `announcements.py`(AI를 거치지 않는 대사), `services.py`(조립), `paths.py`(모든 경로), `db.py`, `routine.py`, `autostart.py`, `screen.py`
+- `src/nuri_assistant/`: `companion/`(페르소나·Ollama·대화 루프·도구 라우팅·친밀도), `schedule/`(일정·날짜 해석·캘린더 읽기) `todo/` `focus/` `memo/` `pricewatch/` `weather/` `games/`(게임 알아보기·플레이 시간) `fun/` `pcwatch/` `presence/` `voice/` `puppet/`(움직이는 2.5D)(영역별 저장소·도구·순수 로직), `classic/`(파일 이름 정리 도구), `announcements.py`(AI를 거치지 않는 대사), `services.py`(조립), `paths.py`(모든 경로), `db.py`, `routine.py`, `autostart.py`, `screen.py`
 - `ui/`: `character/`(캐릭터 창 `mascot.py`가 앱의 중심, 기능별 메서드는 `*_mixin.py`, 시간 상수는 `timing.py`), `windows/`(메뉴에서 여는 창), `classic/`, `theme.py`. 단위 테스트는 `ui/`를 import하지 않음
 - `tests/test_<영역>.py`, `tools/build_frames.py`(캐릭터 프레임), `assets/characters/<id>/`, `reports/`
 - 사용자 데이터는 `~/.nuri-assistant/`(설정 `companion.json`, `*.sqlite3`, `error.log`, 개인 캐릭터 그림)
@@ -61,7 +61,7 @@ python tools/build_frames.py nuri|sera|yuki|akane|shizuku|hinata|sakura|reika [�
 2. **날짜 계산은 코드가 한다.** 모델은 사용자 표현("다음 주 화요일 3시", "금요일까지")을 그대로 넘기고 `schedule/timeparse.py`가 해석합니다. 새 표현은 여기에 추가하고 `tests/test_schedule.py`에 사례를 넣습니다.
 3. **가격·날씨는 지어내지 않고, 무료 출처만 쓴다.** 날씨는 키 없는 Open-Meteo이며 도시를 정했을 때만 호출하고, 밖으로 나가는 것은 도시 이름(좌표 찾기)과 좌표뿐입니다. 원칙 4(로컬 우선)의 예외로, 실패하면 날씨 줄만 빠집니다. 누구나 무료로 키를 받는 네이버 쇼핑 검색 API, 또는 상품 페이지의 구조화 데이터만 씁니다. 심사가 필요한 API(쿠팡 파트너스)는 넣지 않고, 자동 조회를 막는 사이트(쿠팡 웹)는 우회해서 긁지 않습니다.
 4. **로컬 우선.** 대화와 번역은 로컬 Ollama, 음성은 로컬 VOICEVOX. API 키는 로컬 설정 파일에만 저장합니다.
-5. **시간이 중요한 알림은 AI를 거치지 않는다.** 일정 알림, 할 일 잔소리, 타이머, 아침 브리핑(날씨 문장 포함), 가격 알림, 돌아옴 인사·쉬는 시간·물 알림, 하루 정리는 페르소나의 대사 틀(`reminder`, `todo_nag`, `focus_done`, `break_done`, `all_done`, `briefing`, `price_alert`, `welcome_back`, `take_break`, `drink_water`, `wrapup`, `level_up`, `birthday`, `together`, 혼잣말 `idle_talk`, 쓰다듬기 `pats`, 연타 `pokes_many`, 정각 `chime`, 명절 `holiday`, 계절 첫날 `season`)과 코드가 만든 문장으로 앱이 바로 말합니다. 운세·가위바위보 결과도 코드(`fun/`)가 정하고 모델은 말투만 입힙니다. 음성용 일본어 번역만 로컬 AI를 거치고, 실패해도 말풍선은 나옵니다.
+5. **시간이 중요한 알림은 AI를 거치지 않는다.** 일정 알림, 할 일 잔소리, 타이머, 아침 브리핑(날씨 문장 포함), 가격 알림, 돌아옴 인사·쉬는 시간·물 알림, 게임 한마디, 하루 정리는 페르소나의 대사 틀(`reminder`, `todo_nag`, `focus_done`, `break_done`, `all_done`, `briefing`, `price_alert`, `welcome_back`, `take_break`, `drink_water`, `wrapup`, `game_start`·`game_again`·`game_long`·`game_end`, `level_up`, `birthday`, `together`, 혼잣말 `idle_talk`, 쓰다듬기 `pats`, 연타 `pokes_many`, 정각 `chime`, 명절 `holiday`, 계절 첫날 `season`)과 코드가 만든 문장으로 앱이 바로 말합니다. 운세·가위바위보 결과도 코드(`fun/`)가 정하고 모델은 말투만 입힙니다. 음성용 일본어 번역만 로컬 AI를 거치고, 실패해도 말풍선은 나옵니다.
 6. **도구를 못 쓰는 모델도 동작해야 한다.** `OllamaToolsUnsupported`가 나면 그 세션은 도구 없이 대화만 합니다.
 7. **캐릭터는 오리지널만, 모두 성인.** 비서 앱이라 체형은 글래머로 통일하되 옷은 입은 상태(세라·유키 수준)로 그립니다. 기존 작품 캐릭터나 실존 작가 그림체를 따라 하지 않습니다. 노출이 있는 이미지는 저장소가 아니라 `~/.nuri-assistant/characters/`에 둡니다.
 

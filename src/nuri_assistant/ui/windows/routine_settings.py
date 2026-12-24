@@ -71,6 +71,17 @@ class RoutineSettingsWindow(Dialog):
         tk.Label(body, text="집중 타이머가 도는 동안에는 쉬는 시간·물 알림을 미뤄요.",
                  font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w", pady=(4, 0))
 
+        self._section(body, "게임")
+        self.game_watch = tk.BooleanVar(value=settings.game_watch)
+        checkbox(body, "게임을 알아보고 말 걸기, 한 시간 기록하기", self.game_watch).pack(fill="x")
+        self.game_nag = self._row(body, "게임 잔소리", str(settings.game_nag_minutes), "분마다 (0이면 끔)", width=5)
+        self.game_over = tk.BooleanVar(value=settings.game_over_fullscreen)
+        checkbox(body, "잔소리는 전체 화면 게임 위로도 잠깐(10초) 나오기", self.game_over).pack(fill="x")
+        note = "실행 중인 프로그램 이름만 보고, 게임 기록만 남겨요. 위로 나오면 게임 화면 구석을 가릴 수 있어요."
+        if sys.platform != "win32":
+            note += " (Windows에서만 동작)"
+        tk.Label(body, text=note, font=(FONT, 9), bg=BG, fg=SUBTLE, wraplength=460, justify="left").pack(anchor="w")
+
         self._section(body, "복사한 글 도우미")
         self.clipboard = tk.BooleanVar(value=settings.clipboard_watch)
         checkbox(body, "날짜가 든 글·쇼핑 링크를 복사하면 일정·가격 알림을 제안하기", self.clipboard).pack(fill="x")
@@ -172,6 +183,9 @@ class RoutineSettingsWindow(Dialog):
                 away_minutes=max(self._minutes(self.away, "돌아오면 인사"), 1),
                 break_reminder_minutes=self._minutes(self.rest, "쉬는 시간 알림"),
                 water_reminder_minutes=self._minutes(self.water, "물 마시기 알림"),
+                game_watch=self.game_watch.get(),
+                game_nag_minutes=self._minutes(self.game_nag, "게임 잔소리"),
+                game_over_fullscreen=self.game_over.get(),
                 clipboard_watch=self.clipboard.get(),
                 user_birthday=self._birthday(),
                 chatter=self.chatter.get(),

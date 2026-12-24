@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def _display_available() -> bool:
 # Left out on purpose: "내 이름 설정" and "이 캐릭터의 기억 지우기" (modal dialogs), "종료".
 MENU_WINDOWS = [
     "AI 설정…", "준비 확인…", "일정 보기", "캘린더 연결…", "할 일", "집중 타이머…", "최저가 알림", "가격 알림 설정…", "음성 설정…",
-    "생활 알림 설정…", "대화 기록 보기", "기억 수첩", "개인정보 안내", "파일 정리 도구", "파일 정리 설정…",
+    "생활 알림 설정…", "대화 기록 보기", "기억 수첩", "게임 기록", "개인정보 안내", "파일 정리 도구", "파일 정리 설정…",
     "파일/구매 비서", "비서 선택…",
 ]
 MENU_ACTIONS = ["오늘 일정 브리핑", "오늘 하루 정리", "우리 사이", "오늘의 운세", "전신으로 보기", "전신으로 보기",
@@ -140,6 +141,40 @@ class UiSmokeTest(unittest.TestCase):
         app._resolve_card(True)
         self.assertFalse(app.card.visible)
         self.assertEqual([event.title for event in app.schedule.between(datetime.now(), datetime.now() + timedelta(days=3))], ["치과"])
+        self.assertEqual(self.errors, [])
+
+    def test_game_lines_wait_behind_full_screen(self) -> None:
+        from src.nuri_assistant.games import Game
+
+        app, game, now = self.app, Game("도타 2"), datetime.now()
+        app.settings = replace(app.settings, game_nag_minutes=30)
+        said = []
+        app.say = lambda text, _expression=None: said.append(text)
+
+        def play(minutes: int) -> None:
+            nonlocal now
+            for _ in range(minutes * 6):
+                now += timedelta(seconds=10)
+                app._follow_games({1: game}, 1, now)
+
+        app.talk = lambda *_args: self.fail("talk() loads the local model during a game")
+        play(1)
+        self.assertEqual(len(said), 1)  # hello
+        app._fullscreen = True
+        play(31)
+        self.assertEqual(len(said), 1)
+        app._fullscreen = False
+        play(1)
+        self.assertIn("32분", said[-1])
+        app._fullscreen, app.settings = True, replace(app.settings, game_over_fullscreen=True)
+        play(29)
+        self.assertIn("1시간", said[-1])
+        app._fullscreen, app.talk = False, app.say
+        for _ in range(7):
+            now += timedelta(seconds=10)
+            app._follow_games({}, None, now)
+        self.assertEqual(len(said), 4)
+        self.assertEqual(app.games.records(now.date())[0].name, "도타 2")
         self.assertEqual(self.errors, [])
 
     def test_loop_goes_on_after_an_error(self) -> None:

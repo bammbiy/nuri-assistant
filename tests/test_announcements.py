@@ -9,6 +9,7 @@ from src.nuri_assistant.announcements import (
     clipboard_line,
     chime_line,
     compose_wrapup,
+    game_line,
     downloads_line,
     holiday_line,
     level_up_line,
@@ -113,6 +114,22 @@ class PresenceTest(unittest.TestCase):
         self.assertIsNone(with_weather(None, None))
         self.assertEqual(with_weather(None, "맑음"), ("맑음", "맑음"))
         self.assertEqual(with_weather(("본문", "헤드"), "맑음"), ("본문\n맑음", "헤드 맑음"))
+
+
+class GameLineTest(unittest.TestCase):
+    def test_lines(self) -> None:
+        for persona in PERSONAS.values():
+            first, again = game_line(persona, "start", "도타 2", 10)[0], game_line(persona, "start", "도타 2", 90)[0]
+            self.assertNotIn("1시간", first)
+            self.assertIn("1시간 30분", again)
+            for line in (first, again, *(game_line(persona, kind, "도타 2", 120)[0] for kind in ("long", "end"))):
+                self.assertIn("도타 2", line, persona.id)
+                self.assertNotIn("{", line, persona.id)
+            self.assertIn("2시간", game_line(persona, "long", "도타 2", 120)[0])
+
+    def test_wrapup_games(self) -> None:
+        text, _ = compose_wrapup(PERSONA, (0, 0), [], [], [("롤", 60), ("도타 2", 20), ("원신", 5)])
+        self.assertIn("· 게임 1시간 25분: 롤, 도타 2 외 1개", text)
 
 
 class WrapupTest(unittest.TestCase):

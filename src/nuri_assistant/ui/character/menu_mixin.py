@@ -14,12 +14,14 @@ from tkinter import messagebox, simpledialog
 
 from ... import autostart
 from ...companion import PERSONAS, OllamaClient, check_setup
+from ...games import window_programs
 from ...voice import VoicevoxClient
 from ..classic.assistant import AssistantWindow
 from ..classic.desktop import NuriAssistantApp
 from ..windows.ai_settings import AISettingsWindow
 from ..windows.conversation_log import ConversationLogWindow
 from ..windows.focus_dialog import FocusDialog
+from ..windows.games import GameWindow
 from ..windows.memos import MemoWindow
 from ..windows.price_settings import PriceSettingsWindow
 from ..windows.privacy import PrivacyWindow
@@ -68,6 +70,7 @@ class MenuMixin:
         line()
         command(label="대화 기록 보기", command=self.show_log)
         command(label="기억 수첩", command=lambda: MemoWindow(self, self.memos))
+        command(label="게임 기록", command=lambda: GameWindow(self, self.games, window_programs))
         command(label="우리 사이", command=self.show_closeness)
         command(label="개인정보 안내", command=lambda: PrivacyWindow(self))
         command(label="오늘의 운세", command=self.tell_fortune)

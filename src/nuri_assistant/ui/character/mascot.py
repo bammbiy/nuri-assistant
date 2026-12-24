@@ -19,6 +19,7 @@ from collections.abc import Callable
 
 from ...companion import Companion, ConfirmableAction, OllamaClient, get_persona, load_settings, save_settings
 from ...crashlog import log_exception
+from ...games import Game, GameTracker
 from ...paths import APP_DIR, ASSETS_DIR, SETTINGS_PATH, USER_CHARACTERS
 from ...pcwatch import DownloadNudge
 from ...presence import ClickCombo, IdleChatter, PatDetector, PresenceTracker
@@ -35,6 +36,7 @@ from .character_mixin import CharacterMixin
 from .chatbox import ChatBox
 from .confirm_card import HEIGHT as CARD_HEIGHT, ConfirmCard
 from .conversation_mixin import ConversationMixin
+from .game_mixin import GameMixin
 from .menu_mixin import MenuMixin
 from .price_mixin import PriceMixin
 from .puppet_mixin import PuppetMixin
@@ -44,7 +46,7 @@ from .timer_mixin import TimerMixin
 from .timing import (
     BRIEFING_DELAY_MS, CALENDAR_FIRST_MS, CALENDAR_POLL_MS, CANVAS_HEIGHT, CHAR_TOP, CHATTER_POLL_MS, CLIPBOARD_GAP_S,
     CLIPBOARD_POLL_MS, DOWNLOADS_POLL_MS, EVENT_POLL_MS, FALLBACK_BG, FIRST_BLINK_MS, FIRST_PRICE_CHECK_MS,
-    FIRST_REMINDER_CHECK_MS, FULL_EXTRA, GLANCE_GAP_S, KEEP_ON_TOP_MS, LIGHT_HISTORY, MAX_FACTS, POINTER_POLL_MS,
+    FIRST_REMINDER_CHECK_MS, FULL_EXTRA, GAME_POLL_MS, GLANCE_GAP_S, KEEP_ON_TOP_MS, LIGHT_HISTORY, MAX_FACTS, POINTER_POLL_MS,
     PRESENCE_POLL_MS, PRIVACY_DELAY_MS, PUPPET_REST_MS, REMINDER_POLL_MS, ROUTINE_POLL_MS, TIMER_TICK_MS,
     TRANSPARENT_KEY, WIDTH,
 )
@@ -54,7 +56,7 @@ from .window_mixin import WindowMixin
 
 
 class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, RoutineMixin, WatchMixin, TimerMixin,
-                VoiceMixin, PriceMixin, CalendarMixin, PuppetMixin, MenuMixin, tk.Tk):
+                VoiceMixin, PriceMixin, CalendarMixin, PuppetMixin, GameMixin, MenuMixin, tk.Tk):
     """Desktop companion: an always-on-top character that chats through a local model."""
 
     def __init__(self, app_dir: Path = APP_DIR, with_windows: bool = False) -> None:
@@ -84,6 +86,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         self.watches, self.price_checker = services.watches, services.price_checker
         self.focus_timer, self.toolbox, self.history = services.focus_timer, services.toolbox, services.history
         self.focus_log, self.affection, self.memos = services.focus_log, services.affection, services.memos
+        self.games = services.games
         self._price_sources = services.price_sources
         self.voice = VoiceSpeaker(
             client=lambda: VoicevoxClient(self.settings.voice_url),
@@ -130,6 +133,8 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         self.chatter.reset(datetime.now())
         self.presence = PresenceTracker(settings.away_minutes, settings.break_reminder_minutes, settings.water_reminder_minutes)
         self.downloads_nudge = DownloadNudge(settings.downloads_threshold)
+        self.game_tracker = GameTracker()
+        self._game_notice: tuple[str, Game, int, float] | None = None  # line waiting for a good moment
         self._next_glance = now + random.uniform(*GLANCE_GAP_S)
         self._last_routine_line = now  # start-up greeting counts as one
         self._last_clip: str | None = None
@@ -160,6 +165,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         self._every(TIMER_TICK_MS, self._timer_step)
         self._every(REMINDER_POLL_MS, self._remind_due, first=FIRST_REMINDER_CHECK_MS)
         self._every(PRESENCE_POLL_MS, self._presence_step)
+        self._every(GAME_POLL_MS, self._game_step)
         self._every(ROUTINE_POLL_MS, self._routine_step)
         self._every(CHATTER_POLL_MS, self._chatter_step)
         self._every(DOWNLOADS_POLL_MS, self._downloads_step)
@@ -337,6 +343,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         super().destroy()
 
     def quit_app(self) -> None:
+        self._stop_games()
         self._update_settings(x=self.winfo_x(), y=self.winfo_y())
         self.destroy()
 

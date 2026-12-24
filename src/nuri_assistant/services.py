@@ -14,6 +14,7 @@ from .companion import CompanionSettings, ConversationStore, ToolBox
 from .companion.affection import AffectionStore
 from .focus import FocusLog, FocusTimer, FocusTools
 from .fun import FunTools
+from .games import GameStore
 from .memo import MemoStore, MemoTools
 from .paths import HISTORY_DB, MEMORY_DB
 from .pricewatch import NaverShopping, PriceChecker, PriceTools, WatchStore
@@ -67,6 +68,7 @@ class Services:
         self.focus_log = FocusLog(db)
         self.affection = AffectionStore(db)
         self.memos = MemoStore(db)
+        self.games = GameStore(db)
         self.history = HistoryStore(app_dir / HISTORY_DB.name)
         self.toolbox = ToolBox([
             ScheduleTools(self.schedule),

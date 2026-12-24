@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import random
 from datetime import date, datetime
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from .pricewatch.checker import won
@@ -24,6 +25,8 @@ if TYPE_CHECKING:
 BRIEFING_MAX_EVENTS = 4
 BRIEFING_MAX_TODOS = 3
 WRAPUP_MAX_DONE = 3
+WRAPUP_MAX_GAMES = 2
+GAME_AGAIN_MIN = 30  # played at least this long yesterday: "again?"
 
 
 def until_text(event: Event, now: datetime) -> str:
@@ -120,6 +123,17 @@ def presence_line(persona: Persona, kind: str, minutes: int) -> tuple[str, str]:
     return persona.drink_water, "neutral"
 
 
+def game_line(persona: Persona, kind: str, game: str, minutes: int) -> tuple[str, str]:
+    """(text, expression) for a game: "start" (minutes played yesterday), "long" (this session), "end" (today)."""
+
+    if kind == "start":
+        if minutes >= GAME_AGAIN_MIN:
+            return persona.game_again.format(game=game, minutes=duration_text(minutes)), "surprised"
+        return persona.game_start.format(game=game), "happy"
+    line, expression = (persona.game_long, "thinking") if kind == "long" else (persona.game_end, "happy")
+    return line.format(game=game, minutes=duration_text(minutes)), expression
+
+
 def with_weather(briefing: tuple[str, str] | None, weather: str | None) -> tuple[str, str] | None:
     """Append the weather line to the briefing; weather alone still makes a briefing."""
 
@@ -131,8 +145,9 @@ def with_weather(briefing: tuple[str, str] | None, weather: str | None) -> tuple
     return f"{text}\n{weather}", f"{headline} {weather}"
 
 
-def compose_wrapup(persona: Persona, focus: tuple[int, int], done: list[Todo], tomorrow: list[Event]) -> tuple[str, str]:
-    """(bubble text, spoken headline) for the evening wrap-up: focus blocks, finished to-dos, tomorrow."""
+def compose_wrapup(persona: Persona, focus: tuple[int, int], done: list[Todo], tomorrow: list[Event],
+                   games: Sequence[tuple[str, int]] = ()) -> tuple[str, str]:
+    """(bubble text, spoken headline) for the evening wrap-up: focus blocks, finished to-dos, games, tomorrow."""
 
     count, minutes = focus
     parts = [persona.wrapup]
@@ -144,6 +159,10 @@ def compose_wrapup(persona: Persona, focus: tuple[int, int], done: list[Todo], t
         parts.append(f"· 끝낸 일 {len(done)}개: {names}{more}")
     if not count and not done:
         parts.append("· 오늘은 기록된 집중이나 끝낸 일이 없어요.")
+    if games:
+        names = ", ".join(name for name, _minutes in games[:WRAPUP_MAX_GAMES])
+        more = f" 외 {len(games) - WRAPUP_MAX_GAMES}개" if len(games) > WRAPUP_MAX_GAMES else ""
+        parts.append(f"· 게임 {duration_text(sum(minutes for _name, minutes in games))}: {names}{more}")
     if tomorrow:
         first = tomorrow[0]
         when = "하루 종일" if first.all_day else first.start.strftime("%H:%M")
