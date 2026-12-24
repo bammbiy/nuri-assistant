@@ -95,7 +95,7 @@ def snap(points, dark):
     return [tuple(p) for p in spots[np.arange(len(path)), pick[::-1]]]
 
 
-def close_eyes(image, eyes, bridge, lid=LID):
+def close_eyes(image, eyes, skin, lid=LID):
     """Closed eyes for a slow blink: lids shaded from the skin around them and one tapered
     lash line in the color of the open lashes, which the lid covers completely.
 
@@ -103,8 +103,6 @@ def close_eyes(image, eyes, bridge, lid=LID):
     a two-frame blink of the small frames but shows once the lids are seen moving.
     """
     pixels = np.array(image).astype(float)
-    x, y = bridge
-    skin = np.median(pixels[y - 3:y + 4, x - 3:x + 4, :3].reshape(-1, 3), 0)
     rows, cols = np.mgrid[0:pixels.shape[0], 0:pixels.shape[1]]
     out = pixels.copy()
     middle = sum(eye[0] + eye[1] for eye in eyes) / len(eyes) / 2
@@ -117,7 +115,7 @@ def close_eyes(image, eyes, bridge, lid=LID):
         cheek = np.median(below[below.mean(1) > 190], 0) if (below.mean(1) > 190).any() else skin
         depth = np.clip((rows - top) / (bottom - top), 0, 1)[..., None]
         shade = 1 - np.array([0.01, 0.035, 0.03]) * np.exp(-((depth - 0.2) / 0.2) ** 2)  # warm, not gray
-        out[..., :3] = out[..., :3] * (1 - cover) + (skin * (1 - depth) + cheek * depth) * shade * cover
+        out[..., :3] = out[..., :3] * (1 - cover) + (skin * (1 - depth ** 2) + cheek * depth ** 2) * shade * cover
         # Lash line: along t from the inner to the outer corner, thickest past the middle.
         box = pixels[int(y0) - 4:int(y0 + tall / 3), int(x0):int(x1), :3].reshape(-1, 3)
         dark = np.median(box[box.mean(1) <= np.percentile(box.mean(1), 12)], 0)
@@ -191,7 +189,9 @@ def split(name, out, session):
         return Image.fromarray(rest)
 
     eyes = [(x0 - ox, x1 - ox, y0 - oy, y1 - oy) for x0, x1, y0, y1 in base["blink"]]
-    bridge = (round(mid_x), round(mid_y + 0.05 * dist))
+    # Lids take the calm skin between the eyes, also when the expression blushes there.
+    bridge_x, bridge_y = round(mid_x), round(mid_y + 0.05 * dist)
+    skin = np.median(pixels[bridge_y - 3:bridge_y + 4, bridge_x - 3:bridge_x + 4, :3].reshape(-1, 3), 0)
     mid = (mid_x, mid_y)
 
     out.mkdir(parents=True, exist_ok=True)
@@ -209,7 +209,7 @@ def split(name, out, session):
         body(quiet).save(out / f"{stem}_quiet.png")
         if (name, face) not in SHUT:
             lid = LIDS.get(name, LID if face == "neutral" else FACE_LID)
-            body(close_eyes(Image.fromarray(picture), eyes, bridge, lid)).save(out / f"{stem}_blink.png")
+            body(close_eyes(Image.fromarray(picture), eyes, skin, lid)).save(out / f"{stem}_blink.png")
     energy, mirror = MOODS[name]
     facts = dict(eyes=(mid_x, mid_y, dist), sway=outline.get("sway"), energy=energy, mirror=mirror, lag=outline.get("lag"), mouths=mouths)
     (out / "puppet.json").write_text(json.dumps(facts, indent=1), encoding="utf-8")
