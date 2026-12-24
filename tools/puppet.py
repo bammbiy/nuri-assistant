@@ -9,6 +9,7 @@ and out/preview.webp. Layers are named after See-through's tags ("back hair", "f
 "irides", ...). In a folder, "00 back hair.png", "01 whole.png" sort from back to front, and
 a "whole" layer means everything that was not separated. "whole_blink.png" beside
 "whole.png" replaces it while the eyes are closed; separated eyes are squashed instead.
+tools/rough_layers.py makes such folders from the character sheets.
 
 Every movement repeats a whole number of times per loop, so the last frame meets the first.
 """
@@ -36,6 +37,7 @@ DEPTH = {"front hair": 1.3, "headwear": 1.2, "eyewear": 1.2, "nose": 1.25, "irid
          "back hair": -0.5}
 EYES = ("eyewhite", "irides", "eyelash")
 HAIR = ("back hair", "front hair")
+SWAY = (1.2, 2.1)  # back hair starts to swing this far sideways from the face, fully at the second
 
 
 def smooth(value, start, end):
@@ -83,7 +85,7 @@ def find_eyes(layers):
     return (x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0)
 
 
-def displacement(tag, x, y, t, flat):
+def displacement(tag, x, y, t, flat, sway=SWAY):
     """How far each point moves at loop time t, in eye distances (x, y too, from the eyes).
 
     flat: the face was not separated, so layers next to it must turn exactly as it does.
@@ -108,7 +110,7 @@ def displacement(tag, x, y, t, flat):
         dx = dx + 0.16 * up ** 1.5 * wave(2, 0.8 + 0.8 * up)
     if tag == "back hair":
         down = np.clip(y - 0.2, 0, None)
-        side = smooth(np.abs(x), 1.2, 2.1)
+        side = smooth(np.abs(x), *sway)
         swing = wave(2, 0.5 + 0.7 * down) + 0.5 * wave(1, 0.9 + 0.7 * down)
         dx = dx + 0.045 * down * side * swing
         dy = dy - 0.012 * down * side * wave(2, 1.2 + 0.7 * down) * np.sign(x)
@@ -124,7 +126,7 @@ def warp(image, dx, dy):
     return np.stack([ndimage.map_coordinates(a[..., c], where, order=1) for c in range(4)], -1)
 
 
-def render(layers, eyes, t, closed):
+def render(layers, eyes, t, closed, sway=SWAY):
     mid_x, mid_y, dist = eyes
     width, height = layers[0][1].size
     rows, cols = np.mgrid[0:height, 0:width].astype(np.float32)
@@ -133,7 +135,7 @@ def render(layers, eyes, t, closed):
     whites = None
     flat = any(tag == "whole" for tag, _, _ in layers)
     for tag, image, blink in layers:
-        dx, dy = displacement(tag, x, y, t, flat)
+        dx, dy = displacement(tag, x, y, t, flat, sway)
         if tag == "irides":
             dx = dx + 0.02 * np.sin(2 * np.pi * t + 0.6)  # the gaze leads the head slightly
         dx, dy = dx * dist, dy * dist
@@ -163,6 +165,8 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("out", type=Path)
     parser.add_argument("--eyes", type=float, nargs=3, metavar=("MID_X", "MID_Y", "DISTANCE"))
+    parser.add_argument("--sway", type=float, nargs=2, default=SWAY, metavar=("START", "FULL"),
+                        help="where back hair swings, in eye distances from the face; lower for short hair")
     args = parser.parse_args()
     layers = read_layers(args.source)
     if not layers:
@@ -178,7 +182,7 @@ def main():
         eyes = tuple(v * ratio for v in eyes)
     count = FPS * SECONDS
     starts = [round(moment * count) for moment in BLINKS]
-    jobs = [(layers, eyes, i / count, any(s <= i < s + BLINK_FRAMES for s in starts)) for i in range(count)]
+    jobs = [(layers, eyes, i / count, any(s <= i < s + BLINK_FRAMES for s in starts), args.sway) for i in range(count)]
     with ProcessPoolExecutor() as pool:
         frames = list(pool.map(_job, jobs))
     args.out.mkdir(parents=True, exist_ok=True)
