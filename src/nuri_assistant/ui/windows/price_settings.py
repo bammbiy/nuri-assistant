@@ -2,29 +2,24 @@ from __future__ import annotations
 
 import tkinter as tk
 import webbrowser
-from typing import Callable
+from collections.abc import Callable
 
 from ...companion import CompanionSettings
 from ..theme import ACCENT_DARK, BG, FONT, SUBTLE, TEXT, button, entry
+from .dialog import Dialog
 
 
 NAVER_GUIDE = "https://developers.naver.com/apps/#/register"
 
 
-class PriceSettingsWindow(tk.Toplevel):
+class PriceSettingsWindow(Dialog):
     """API keys and check interval for price watching. Keys stay in the local settings file."""
 
     def __init__(self, master: tk.Misc, settings: CompanionSettings, on_save: Callable[..., None]) -> None:
-        super().__init__(master)
-        self.title("가격 알림 설정")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
+        super().__init__(master, "가격 알림 설정")
         self.on_save = on_save
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=24, pady=20)
-        tk.Label(body, text="가격 알림 설정", font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+        body = self.body
         tk.Label(body, text="키는 이 PC의 설정 파일에만 저장돼요.", font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w", pady=(2, 14))
 
         self.fields: dict[str, tk.Entry] = {}
@@ -47,7 +42,6 @@ class PriceSettingsWindow(tk.Toplevel):
         actions.pack(fill="x", pady=(20, 0))
         button(actions, "저장", self._save).pack(side="right")
         button(actions, "취소", self.destroy, primary=False).pack(side="right", padx=6)
-        self.bind("<Escape>", lambda _event: self.destroy())
         self.bind("<Return>", lambda _event: self._save())
 
     def _section(self, parent: tk.Misc, title: str, link: str, guide: str) -> None:

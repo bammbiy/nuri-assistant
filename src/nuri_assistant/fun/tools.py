@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import random
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from ..companion.toolbox import unknown_tool
 from .fortune import fortune_text, today_fortune

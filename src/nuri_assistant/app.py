@@ -45,7 +45,7 @@ def main() -> None:
             from .ui.character.mascot import run_mascot
 
             run_mascot(with_windows=args.autostart)
-    except Exception:
+    except Exception:  # noqa: BLE001 - logged and shown below
         path = log_exception(*sys.exc_info())
         if args.selfcheck:
             sys.exit(1)

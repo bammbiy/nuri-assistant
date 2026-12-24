@@ -34,7 +34,9 @@ class LipSyncTests(unittest.TestCase):
         self.assertEqual(from_voicevox({}), [])
 
     def test_korean_vowels(self):
-        shapes = lambda text: "".join(vowel for _, _, vowel in from_korean(text))
+        def shapes(text):
+            return "".join(vowel for _, _, vowel in from_korean(text))
+
         self.assertEqual(shapes("안녕하세요"), "aoaeo")
         self.assertEqual(shapes("밤. 왜?"), "an.e.")
         self.assertEqual(shapes("… ABC 12"), "")

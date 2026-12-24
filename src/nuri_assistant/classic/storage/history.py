@@ -26,7 +26,7 @@ class HistoryStore:
         self._init_schema()
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
-        return connect(self.db_path)
+        return connect(self.db_path, rows=True)
 
     def _init_schema(self) -> None:
         with self._connect() as conn:
@@ -69,7 +69,6 @@ class HistoryStore:
 
     def recent_batches(self, limit: int = 20) -> list[dict[str, str | int | None]]:
         with self._connect() as conn:
-            conn.row_factory = sqlite3.Row
             rows = conn.execute(
                 """
                 SELECT
@@ -88,7 +87,6 @@ class HistoryStore:
 
     def latest_active_batch(self) -> list[HistoryRecord]:
         with self._connect() as conn:
-            conn.row_factory = sqlite3.Row
             batch = conn.execute(
                 """
                 SELECT batch_id

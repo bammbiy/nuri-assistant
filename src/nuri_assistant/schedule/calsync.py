@@ -5,7 +5,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, time, timedelta
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from .ical import CalendarEvent, parse_ics
 from .store import ScheduleStore

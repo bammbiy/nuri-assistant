@@ -32,10 +32,6 @@ def enable(windll=None) -> bool:
     return _sharp
 
 
-def active() -> bool:
-    return _sharp
-
-
 def pin_scaling(root) -> None:
     """Keep Tk at 96 dpi (1 point = 1/72 inch = 96/72 pixels) so fonts match the pixel layouts."""
     if _sharp:

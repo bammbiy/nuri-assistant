@@ -3,87 +3,34 @@ from __future__ import annotations
 import tkinter as tk
 import webbrowser
 from datetime import datetime
-from typing import Callable
+from collections.abc import Callable
 
 from ...pricewatch import Watch, WatchStore, parse_price, won
-from ..theme import (
-    ACCENT, BG, CARD, CARD_LINE, DANGER, FONT, SHADOW, SOFT, SUBTLE, TEXT, TODAY, button, draw_pill, entry, fit,
-    round_rect,
-)
-from .cards import CardListMixin
+from ..theme import ACCENT, CARD, CARD_LINE, DANGER, FONT, SOFT, SUBTLE, TEXT, TODAY, button, draw_pill, fit
+from .cards import PAD, CardListWindow, draw_card
 
 
 WIDTH = 460
-PAD = 20
 CARD_H = 92
 # Checks run on a worker thread; redraw after a guess at how long a round of lookups takes.
 REFRESH_AFTER_CHECK_MS = 4000
 
 
-class PriceWindow(CardListMixin, tk.Toplevel):
+class PriceWindow(CardListWindow):
     """Price watches as cards: current lowest price, target, history low, open/delete."""
 
     def __init__(self, master: tk.Misc, store: WatchStore, check_now: Callable[[], None], has_source: Callable[[], bool]) -> None:
-        super().__init__(master)
-        self.title("최저가 알림")
-        self.configure(bg=BG)
-        self.geometry(f"{WIDTH}x620")
-        self.minsize(WIDTH, 400)
-        self.attributes("-topmost", True)
-        self.store = store
+        super().__init__(master, store, "최저가 알림", (WIDTH, 620), min_height=400)
         self.check_now = check_now
         self.has_source = has_source
-        self._armed: int | None = None
 
-        header = tk.Frame(self, bg=BG)
-        header.pack(fill="x", padx=PAD, pady=(18, 8))
-        tk.Label(header, text="최저가 알림", font=(FONT, 17, "bold"), bg=BG, fg=TEXT).pack(side="left")
-        button(header, "지금 확인", self._check_clicked, primary=False).pack(side="right")
-
-        form = tk.Frame(self, bg=BG)
-        form.pack(fill="x", padx=PAD, pady=(0, 6))
-        self.query = entry(form, width=24)
-        self.target = entry(form, width=10)
-        self._placeholder(self.query, "상품 이름 또는 링크")
-        self._placeholder(self.target, "목표가 (선택)")
-        self.query.pack(side="left", fill="x", expand=True, ipady=6)
-        self.target.pack(side="left", padx=6, ipady=6)
-        button(form, "추가", self._add).pack(side="left")
-        self.notice = tk.Label(self, text="", font=(FONT, 9), bg=BG, fg=SUBTLE, anchor="w", justify="left", wraplength=WIDTH - 2 * PAD)
-        self.notice.pack(fill="x", padx=PAD)
-
-        self.canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
-        self.canvas.pack(fill="both", expand=True, pady=(4, 0))
-        self.canvas.bind("<Configure>", lambda _event: self.refresh())
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.canvas.bind(sequence, self._scroll)
-        self.canvas.bind("<Button-1>", self._disarm, add="+")
-        self.bind("<FocusIn>", lambda event: self.refresh() if event.widget is self else None)
-        self.bind("<Escape>", lambda _event: self.destroy())
+        button(self._add_header("최저가 알림"), "지금 확인", self._check_clicked, primary=False).pack(side="right")
+        self.query, self.target = self._add_form(("상품 이름 또는 링크", 24), ("목표가 (선택)", 10), bottom=6)
+        self.notice = self._add_notice(SUBTLE, justify="left", wraplength=WIDTH - 2 * PAD)
+        self._add_card_list()
         self._update_notice()
 
     # ----- form -----------------------------------------------------------------------
-
-    def _placeholder(self, widget: tk.Entry, hint: str) -> None:
-        def show(_event=None) -> None:
-            if not widget.get():
-                widget.insert(0, hint)
-                widget.configure(fg=SUBTLE)
-                widget.is_hint = True
-
-        def clear(_event=None) -> None:
-            if getattr(widget, "is_hint", False):
-                widget.delete(0, "end")
-                widget.configure(fg=TEXT)
-                widget.is_hint = False
-
-        widget.bind("<FocusIn>", clear)
-        widget.bind("<FocusOut>", show)
-        widget.bind("<Return>", lambda _event: self._add())
-        show()
-
-    def _value(self, widget: tk.Entry) -> str:
-        return "" if getattr(widget, "is_hint", False) else widget.get().strip()
 
     def _add(self) -> None:
         text = self._value(self.query)
@@ -95,10 +42,7 @@ class PriceWindow(CardListMixin, tk.Toplevel):
             return
         target = parse_price(self._value(self.target))
         self.store.add("" if is_url else text, text if is_url else "", target)
-        for widget in (self.query, self.target):
-            widget.delete(0, "end")
-            widget.event_generate("<FocusOut>")
-        self.canvas.focus_set()
+        self._clear_form(self.query, self.target)
         self.check_now()
         self.refresh()
 
@@ -119,30 +63,23 @@ class PriceWindow(CardListMixin, tk.Toplevel):
     def refresh(self) -> None:
         if not self.winfo_exists():
             return
-        canvas = self.canvas
-        canvas.delete("all")
-        width = max(canvas.winfo_width(), WIDTH)
+        width = self._clear_canvas()
         watches = self.store.all()
         if not watches:
-            cx, cy = width // 2, max(canvas.winfo_height() // 2 - 40, 110)
-            canvas.create_oval(cx - 34, cy - 70, cx + 34, cy - 2, fill=SOFT, outline="")
-            canvas.create_text(cx, cy - 36, text="₩", font=(FONT, 24, "bold"), fill=ACCENT)
-            canvas.create_text(cx, cy + 22, text="등록된 최저가 알림이 없어요", font=(FONT, 12, "bold"), fill=TEXT)
-            canvas.create_text(cx, cy + 42, text="위에 상품을 추가하거나 비서에게\n\"에어팟 30만원 아래로 떨어지면 알려줘\"라고 말해 보세요.",
-                               anchor="n", font=(FONT, 10), fill=SUBTLE, justify="center")
-            canvas.configure(scrollregion=(0, 0, width, canvas.winfo_height()))
+            self._draw_empty(width, "등록된 최저가 알림이 없어요",
+                             "위에 상품을 추가하거나 비서에게\n\"에어팟 30만원 아래로 떨어지면 알려줘\"라고 말해 보세요.",
+                             lambda cx, cy: self.canvas.create_text(cx, cy - 36, text="₩", font=(FONT, 24, "bold"), fill=ACCENT))
             return
         y = 6
         for watch in watches:
             y = self._card(watch, y, width)
-        canvas.configure(scrollregion=(0, 0, width, y + PAD))
+        self.canvas.configure(scrollregion=(0, 0, width, y + PAD))
 
     def _card(self, watch: Watch, y: int, width: int) -> int:
         canvas = self.canvas
         x1, x2, y2 = PAD, width - PAD, y + CARD_H
         hit = watch.target_price is not None and watch.last_price is not None and watch.last_price <= watch.target_price
-        round_rect(canvas, x1, y + 2, x2, y2 + 2, 12, fill=SHADOW, outline="")
-        round_rect(canvas, x1, y, x2, y2, 12, fill=CARD, outline=TODAY if hit else CARD_LINE, width=2 if hit else 1)
+        draw_card(canvas, x1, y, x2, y2, outline=TODAY if hit else CARD_LINE, width=2 if hit else 1)
         canvas.create_rectangle(x1 + 1, y + 12, x1 + 4, y2 - 12, fill=TODAY if hit else ACCENT, outline="")
 
         title_font = (FONT, 11, "bold")

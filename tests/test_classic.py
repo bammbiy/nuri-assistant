@@ -229,7 +229,6 @@ class RenameEngineTest(unittest.TestCase):
         request = urlopen.call_args.args[0]
         payload = json.loads(request.data.decode("utf-8"))
         self.assertEqual(advice.text, "AI recommendation")
-        self.assertTrue(advice.used_web_search)
         self.assertFalse(payload["store"])
         self.assertEqual(payload["tools"], [{"type": "web_search"}])
 

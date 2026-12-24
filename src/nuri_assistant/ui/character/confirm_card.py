@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import tkinter as tk
-from typing import Callable
+from collections.abc import Callable
 
 from ...companion import ConfirmableAction
 from ..theme import ACCENT, ACCENT_DARK, DANGER, FONT, SOFT, SOFT_HOVER, draw_pill, round_rect

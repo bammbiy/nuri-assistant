@@ -10,8 +10,10 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from datetime import datetime, timedelta
 from pathlib import Path
 
 try:
@@ -104,6 +106,74 @@ class UiSmokeTest(unittest.TestCase):
     def test_menu_actions_run(self) -> None:
         for label in MENU_ACTIONS:
             self._invoke(label)
+        self.assertEqual(self.errors, [])
+
+    def _wait(self, done) -> None:
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not done():
+            self.app.update()
+            time.sleep(0.01)
+        self.assertTrue(done())
+
+    def test_chat_reply_opens_a_card_and_approval_saves_it(self) -> None:
+        class Client:
+            rounds = 0
+
+            def chat_stream(self, _model, _messages, options=None, tools=None):
+                self.rounds += 1
+                if self.rounds == 1:
+                    yield ToolCall("add_event", {"title": "치과", "when": "내일 오후 3시"})
+                else:
+                    yield "[happy] 등록할까요?"
+
+        from src.nuri_assistant.companion.llm import ToolCall
+
+        app = self.app
+        app.companion.client = Client()
+        app.chat.text = lambda: "내일 3시에 치과"
+        app.send()
+        self.assertTrue(app.busy)
+        self._wait(lambda: not app.busy)
+        self.assertEqual(app.bubble.text, "등록할까요?")
+        self.assertTrue(app.card.visible)
+        self.assertEqual(app.schedule.between(datetime.now(), datetime.now() + timedelta(days=3)), [])
+        app._resolve_card(True)
+        self.assertFalse(app.card.visible)
+        self.assertEqual([event.title for event in app.schedule.between(datetime.now(), datetime.now() + timedelta(days=3))], ["치과"])
+        self.assertEqual(self.errors, [])
+
+    def test_loop_goes_on_after_an_error(self) -> None:
+        rounds = []
+
+        def step() -> None:
+            rounds.append(1)
+            raise ValueError("broken step")
+
+        self.app._every(5, step)
+        self._wait(lambda: len(rounds) >= 3)
+        self.assertIn("ValueError: broken step", self.errors)
+
+    def test_dialog_background_work(self) -> None:
+        from src.nuri_assistant.ui.windows.dialog import Dialog
+
+        def fail() -> None:
+            raise OSError("no network")
+
+        got, dialog = [], Dialog(self.app, "시험")
+        dialog.run_in_background(lambda: dialog.call_soon(got.append, "half") or "done", got.append, got.append)
+        self._wait(lambda: got == ["half", "done"])
+        dialog.run_in_background(fail, got.append, lambda exc: got.append(str(exc)))
+        self._wait(lambda: got[2:] == ["no network"])
+
+        release = threading.Event()
+        dialog.run_in_background(release.wait, got.append, got.append)
+        dialog.destroy()  # closed while still working: the answer is dropped
+        release.set()
+        end = time.monotonic() + 0.3
+        while time.monotonic() < end:
+            self.app.update()
+            time.sleep(0.01)
+        self.assertEqual(len(got), 3)
         self.assertEqual(self.errors, [])
 
     def test_menu_list_is_complete(self) -> None:

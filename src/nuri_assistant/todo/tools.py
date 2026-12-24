@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 
 from ..companion.toolbox import ConfirmingTools, clean_args, unknown_tool
 from ..schedule.timeparse import WhenError, parse_when

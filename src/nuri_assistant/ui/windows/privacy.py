@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import tkinter as tk
-from typing import Callable
+from collections.abc import Callable
 
 from ..theme import BG, FONT, SUBTLE, TEXT, button
+from .dialog import Dialog
 
 WRAP = 420
 
@@ -25,21 +26,16 @@ SECTIONS = (
 )
 
 
-class PrivacyWindow(tk.Toplevel):
+class PrivacyWindow(Dialog):
     """First-run notice: what stays on this PC, what leaves it, and what is never looked at."""
 
     def __init__(self, master: tk.Misc, on_close: Callable[[], None] | None = None) -> None:
-        super().__init__(master)
-        self.title("처음 오신 걸 환영해요")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
+        super().__init__(master, "처음 오신 걸 환영해요")
+        self.unbind("<Escape>")  # closed with the button, so the notice is not skipped by accident
         self.on_close = on_close
         self._closed = False
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=24, pady=20)
-        tk.Label(body, text="처음 오신 걸 환영해요", font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+        body = self.body
         tk.Label(body, text="시작하기 전에, 제가 다루는 정보를 알려 드릴게요.", font=(FONT, 9), bg=BG, fg=SUBTLE,
                  wraplength=WRAP, justify="left").pack(anchor="w", pady=(2, 4))
         for title, text in SECTIONS:

@@ -102,7 +102,11 @@ class CharacterArt:
         key = str(image)
         if key not in self._bottoms:
             # Raw Tcl call: works for tk.PhotoImage and Pillow's ImageTk.PhotoImage alike.
-            transparent = lambda x, y: self.master.tk.getboolean(self.master.tk.call(key, "transparency", "get", x, y))
+            tcl = self.master.tk
+
+            def transparent(x: int, y: int) -> bool:
+                return tcl.getboolean(tcl.call(key, "transparency", "get", x, y))
+
             width, height = image.width(), image.height()
             bottom = height
             for y in range(height - 1, -1, -1):

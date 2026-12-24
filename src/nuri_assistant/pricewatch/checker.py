@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Callable, Protocol
+from typing import Protocol
+from collections.abc import Callable
 
 from .sources import Offer, PriceSourceError, fetch_page_price, relevant
 from .store import Watch, WatchStore

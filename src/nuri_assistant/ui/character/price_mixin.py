@@ -18,11 +18,8 @@ class PriceMixin:
 
     # ----- price watch --------------------------------------------------------------
 
-    def _price_loop(self) -> None:
-        try:
-            self.check_prices_now()
-        finally:
-            self.after(max(self.settings.price_check_minutes, MIN_PRICE_CHECK_MINUTES) * 60_000, self._price_loop)
+    def _price_check_gap(self) -> int:
+        return max(self.settings.price_check_minutes, MIN_PRICE_CHECK_MINUTES) * 60_000
 
     def check_prices_now(self) -> None:
         """Check every watch on a worker thread; results come back through the event queue."""

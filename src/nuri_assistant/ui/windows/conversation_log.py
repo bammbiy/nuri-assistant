@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import tkinter as tk
 from datetime import datetime
-from typing import Callable
+from collections.abc import Callable
 
 from ...companion import ConversationStore, Persona
 from ..theme import (
     ACCENT, BG, CARD_LINE, FONT, MOMO_BUBBLE, MOMO_NAME, MOMO_USER, SOFT, SUBTLE, TEXT, entry, round_rect,
 )
-from .cards import CardListMixin
+from .cards import ScrollCanvasMixin
 
 WIDTH = 460
 PAD = 18
@@ -47,7 +47,7 @@ def time_label(moment: datetime) -> str:
     return f"{half} {hour}:{moment.minute:02d}"
 
 
-class ConversationLogWindow(CardListMixin, tk.Toplevel):
+class ConversationLogWindow(ScrollCanvasMixin, tk.Toplevel):
     """MomoTalk-style transcript: round face and name, slate bubbles for the character, blue for me."""
 
     def __init__(
@@ -87,11 +87,8 @@ class ConversationLogWindow(CardListMixin, tk.Toplevel):
         self.search.bind("<FocusIn>", self._clear_hint)
         self.search.bind("<KeyRelease>", lambda _event: self._search())
 
-        self.canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
-        self.canvas.pack(fill="both", expand=True)
+        self._add_canvas()
         self.canvas.bind("<Configure>", lambda _event: self.refresh(scroll_end=self._at_end))
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.canvas.bind(sequence, self._scroll)
         self.bind("<Escape>", lambda _event: self.destroy())
         self._at_end = True
 

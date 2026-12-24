@@ -51,7 +51,6 @@ class DpiTest(unittest.TestCase):
     def test_off_until_enabled(self) -> None:
         root = mock.Mock()
         dpi.pin_scaling(root)
-        self.assertFalse(dpi.active())
         root.tk.call.assert_not_called()
 
     def test_enable_pins_tk_to_96_dpi(self) -> None:
@@ -71,7 +70,9 @@ class DpiTest(unittest.TestCase):
                                  user32=SimpleNamespace(SetProcessDPIAware=lambda: 1))
         self.assertTrue(dpi.enable(windll))
         self.assertFalse(dpi.enable(SimpleNamespace()))  # neither call exists
-        self.assertFalse(dpi.active())
+        root = mock.Mock()
+        dpi.pin_scaling(root)
+        root.tk.call.assert_not_called()
 
 
 if __name__ == "__main__":

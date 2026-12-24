@@ -8,7 +8,7 @@ AI로 만든 원본 시트 2장(`reference_sheet`, `reference_expressions`)에�
 
 ```bash
 pip install -r tools/requirements-frames.txt
-python tools/build_frames.py nuri|sera|yuki|akane [출력폴더]   # 출력폴더를 생략하면 assets/characters/<id>/
+python tools/build_frames.py nuri|sera|yuki|akane|shizuku|hinata|sakura|reika [출력폴더]   # 출력폴더를 생략하면 assets/characters/<id>/
 ```
 
 - 캐릭터별 좌표는 스크립트 안의 `CHARACTERS` 설정에 있습니다.

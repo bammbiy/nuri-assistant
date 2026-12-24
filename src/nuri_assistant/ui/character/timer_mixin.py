@@ -9,7 +9,7 @@ from datetime import datetime
 
 from ...announcements import timer_line
 from .timer_badge import draw_timer_badge
-from .timing import MIN_FOCUS_FOR_POINTS, TIMER_TICK_MS
+from .timing import MIN_FOCUS_FOR_POINTS
 
 
 class TimerMixin:
@@ -22,12 +22,6 @@ class TimerMixin:
         times = f" × {cycles}번" if cycles > 1 else ""
         self.talk(f"{focus_minutes}분 집중{times} 시작! 끝나면 알려 줄게요.", "happy")
         self._draw_timer()
-
-    def _tick_timer(self) -> None:
-        try:
-            self._timer_step()
-        finally:
-            self.after(TIMER_TICK_MS, self._tick_timer)
 
     def _timer_step(self) -> None:
         now = datetime.now()

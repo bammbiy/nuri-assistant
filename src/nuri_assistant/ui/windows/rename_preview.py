@@ -1,27 +1,21 @@
 from __future__ import annotations
 
 import tkinter as tk
-from typing import Callable
+from collections.abc import Callable
 
 from ...classic.tools import RenameAction
-from ..theme import (
-    BG, CARD, CARD_LINE, DANGER, FONT, SHADOW, SUBTLE, TEXT, TODAY, button, draw_pill, fit, round_rect,
-)
-from .cards import CardListMixin
+from ..theme import BG, DANGER, FONT, SUBTLE, TEXT, TODAY, button, draw_pill, fit
+from .cards import PAD, ScrollCanvasMixin, draw_card
 
 WIDTH = 520
-PAD = 20
 ROW_H = 58
 
 # status -> (chip label, chip color); ready rows first, then the ones that stay as they are.
 STATUS = {"ready": ("바뀜", TODAY), "skip": ("그대로", SUBTLE), "conflict": ("겹침", DANGER), "error": ("오류", DANGER)}
 
 
-class RenamePreviewWindow(CardListMixin, tk.Toplevel):
-    """Every file a chat rename would touch (old -> new name), with the confirm card's two choices.
-
-    Only the wheel scrolling of CardListMixin is used; nothing here is deleted.
-    """
+class RenamePreviewWindow(ScrollCanvasMixin, tk.Toplevel):
+    """Every file a chat rename would touch (old -> new name), with the confirm card's two choices."""
 
     def __init__(self, master: tk.Misc, action: RenameAction, on_yes: Callable[[], None], on_no: Callable[[], None]) -> None:
         super().__init__(master)
@@ -47,11 +41,7 @@ class RenamePreviewWindow(CardListMixin, tk.Toplevel):
         button(footer, "정리", lambda: self._choose(on_yes)).pack(side="right")
         button(footer, "취소", lambda: self._choose(on_no), primary=False).pack(side="right", padx=(0, 8))
 
-        self.canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
-        self.canvas.pack(fill="both", expand=True)
-        self.canvas.bind("<Configure>", lambda _event: self.refresh())
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.canvas.bind(sequence, self._scroll)
+        self._add_canvas()
         self.bind("<Escape>", lambda _event: self.destroy())
 
     def _choose(self, choice: Callable[[], None]) -> None:
@@ -67,8 +57,7 @@ class RenamePreviewWindow(CardListMixin, tk.Toplevel):
         y = 4
         for preview in self.rows:
             x1, x2, y2 = PAD, width - PAD, y + ROW_H
-            round_rect(canvas, x1, y + 2, x2, y2 + 2, 12, fill=SHADOW, outline="")
-            round_rect(canvas, x1, y, x2, y2, 12, fill=CARD, outline=CARD_LINE, width=1)
+            draw_card(canvas, x1, y, x2, y2)
             label, color = STATUS.get(preview.status, ("?", SUBTLE))
             chip_w = 52
             draw_pill(canvas, x2 - 14 - chip_w, y + ROW_H // 2 - 11, x2 - 14, y + ROW_H // 2 + 11, fill=color, tags=("chip",))

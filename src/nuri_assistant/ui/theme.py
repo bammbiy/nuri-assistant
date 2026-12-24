@@ -45,6 +45,7 @@ def apply_default_fonts(root: tk.Misc) -> None:
         except tk.TclError:
             pass
 
+
 BG = "#f6f2fb"
 CARD = "#ffffff"
 CARD_LINE = "#e6ddf4"
@@ -109,6 +110,13 @@ def entry(parent: tk.Misc, width: int = 20, show: str = "") -> tk.Entry:
     return tk.Entry(
         parent, width=width, show=show, relief="flat", bd=0, font=(FONT, 10), bg=CARD, fg=TEXT,
         insertbackground=ACCENT_DARK, highlightthickness=1, highlightbackground=CARD_LINE, highlightcolor=ACCENT,
+    )
+
+
+def checkbox(parent: tk.Misc, text: str, variable: tk.BooleanVar, bold: bool = False, **options: object) -> tk.Checkbutton:
+    return tk.Checkbutton(
+        parent, text=text, variable=variable, font=(FONT, 10, "bold") if bold else (FONT, 10), bg=BG, fg=TEXT,
+        activebackground=BG, selectcolor=CARD, highlightthickness=0, bd=0, anchor="w", **options,
     )
 
 

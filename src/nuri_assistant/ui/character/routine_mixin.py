@@ -23,19 +23,12 @@ from ...routine import daily_due, hourly_key, parse_clock
 from ...weather import Place, WeatherError, fetch_today, weather_line
 from ..windows.privacy import PrivacyWindow
 from .timing import (
-    CHATTER_POLL_MS, GLANCE_GAP_S, GLANCE_MS, LEVEL_UP_DELAY_MS, PRESENCE_POLL_MS, PRIVACY_DELAY_MS, REMINDER_POLL_MS,
-    ROUTINE_GAP_S, ROUTINE_POLL_MS, SECOND_LINE_GAP_MS, WRAPUP_WINDOW,
+    GLANCE_GAP_S, GLANCE_MS, LEVEL_UP_DELAY_MS, PRIVACY_DELAY_MS, ROUTINE_GAP_S, SECOND_LINE_GAP_MS, WRAPUP_WINDOW,
 )
 
 
 class RoutineMixin:
     """Lines the app says on its own schedule (design principle 5)."""
-
-    def _check_reminders(self) -> None:
-        try:
-            self._remind_due()
-        finally:
-            self.after(REMINDER_POLL_MS, self._check_reminders)
 
     def _remind_due(self) -> None:
         if self.state() != "withdrawn" and not self.busy:
@@ -57,18 +50,21 @@ class RoutineMixin:
         """Once a day (at start-up, or from the set time on) or on request: today's events and weather."""
 
         now = datetime.now()
-        today = now.date().isoformat()
         if not force:
-            clock = parse_clock(self.settings.briefing_time)
-            due = daily_due(now, clock, self.settings.last_briefing) if clock else self.settings.last_briefing != today
-            if not due or self._fullscreen:  # behind a game: _routine_step brings it later
+            if not self._briefing_due(now) or self._fullscreen:  # behind a game: _routine_step brings it later
                 return
-            self._update_settings(last_briefing=today)
+            self._update_settings(last_briefing=now.date().isoformat())
         if self.settings.weather_lat is not None and self.settings.weather_lon is not None:
             place = Place(self.settings.weather_city, self.settings.weather_lat, self.settings.weather_lon)
             threading.Thread(target=self._fetch_weather, args=(place, force), daemon=True).start()
         else:
             self._on_briefing(None, force)
+
+    def _briefing_due(self, now: datetime) -> bool:
+        clock = parse_clock(self.settings.briefing_time)
+        if clock is None:  # no set time: once a day, at start-up
+            return self.settings.last_briefing != now.date().isoformat()
+        return daily_due(now, clock, self.settings.last_briefing)
 
     def _fetch_weather(self, place: Place, force: bool) -> None:
         try:
@@ -107,50 +103,43 @@ class RoutineMixin:
         self.speak(headline)
         self._last_routine_line = time.monotonic()
 
-    def _routine_loop(self) -> None:
-        try:
-            self._routine_step()
-        finally:
-            self.after(ROUTINE_POLL_MS, self._routine_loop)
-
     def _routine_step(self) -> None:
         # Full screen: wait, so the briefing and wrap-up are not used up behind a game.
         if not self._optional_ok():
             return
         now = datetime.now()
-        clock = parse_clock(self.settings.briefing_time)
         # One routine line per poll, so a late start does not put the wrap-up over the briefing.
-        briefing_due = (daily_due(now, clock, self.settings.last_briefing) if clock
-                        else self.settings.last_briefing != now.date().isoformat())
-        if briefing_due:
+        if self._briefing_due(now):
             self.brief_today()
         elif daily_due(now, parse_clock(self.settings.wrapup_time), self.settings.last_wrapup, WRAPUP_WINDOW):
             self.wrap_up()
-        elif (self.settings.notify_occasion and self.settings.last_occasion != now.date().isoformat()
-              and time.monotonic() - self._last_routine_line >= ROUTINE_GAP_S):
-            self._update_settings(last_occasion=now.date().isoformat())
-            occasion = occasion_today(now.date(), self.settings.user_birthday, self.settings.first_met)
-            holiday = None if occasion else holiday_today(now.date())
-            if occasion:
-                self.talk(*occasion_line(self.persona, occasion.kind, occasion.days))
-            elif holiday:
-                self.talk(*holiday_line(self.persona, holiday))
+        elif time.monotonic() - self._last_routine_line < ROUTINE_GAP_S:
+            return
+        elif self.settings.notify_occasion and self.settings.last_occasion != now.date().isoformat():
+            self._greet_occasion(now)
+        elif self.settings.hourly_chime and self.focus_timer.state(now).phase is None:  # not over a focus block
+            self._chime(now)
+
+    def _greet_occasion(self, now: datetime) -> None:
+        """Birthday or anniversary, else a holiday or the first day of a season."""
+
+        self._update_settings(last_occasion=now.date().isoformat())
+        occasion = occasion_today(now.date(), self.settings.user_birthday, self.settings.first_met)
+        holiday = None if occasion else holiday_today(now.date())
+        if occasion:
+            self.talk(*occasion_line(self.persona, occasion.kind, occasion.days))
+        elif holiday:
+            self.talk(*holiday_line(self.persona, holiday))
+        self._last_routine_line = time.monotonic()
+
+    def _chime(self, now: datetime) -> None:
+        key = hourly_key(now, self.settings.last_chime)
+        if key:
+            self._update_settings(last_chime=key)
+            self.talk(*chime_line(self.persona, now))
             self._last_routine_line = time.monotonic()
-        elif (self.settings.hourly_chime and time.monotonic() - self._last_routine_line >= ROUTINE_GAP_S
-              and self.focus_timer.state(now).phase is None):  # not over a focus block
-            key = hourly_key(now, self.settings.last_chime)
-            if key:
-                self._update_settings(last_chime=key)
-                self.talk(*chime_line(self.persona, now))
-                self._last_routine_line = time.monotonic()
 
     # ----- idle talk and glances ------------------------------------------------------
-
-    def _chatter_loop(self) -> None:
-        try:
-            self._chatter_step()
-        finally:
-            self.after(CHATTER_POLL_MS, self._chatter_loop)
 
     def _chatter_step(self) -> None:
         if not self._optional_ok() or self.talking or self.chat.focused():
@@ -206,12 +195,6 @@ class RoutineMixin:
         self.talk(f"오늘의 운세예요!\n{fortune_text(today_fortune(datetime.now().date(), self.persona.id))}", "happy")
 
     # ----- presence (Windows: time since the last input only) -----------------------
-
-    def _presence_loop(self) -> None:
-        try:
-            self._presence_step()
-        finally:
-            self.after(PRESENCE_POLL_MS, self._presence_loop)
 
     def _presence_step(self) -> None:
         if not self.settings.presence_enabled:

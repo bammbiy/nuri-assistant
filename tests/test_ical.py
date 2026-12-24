@@ -28,7 +28,7 @@ def zoneinfo_has(name):
         from zoneinfo import ZoneInfo
         ZoneInfo(name)
         return True
-    except Exception:
+    except (KeyError, OSError):
         return False
 
 

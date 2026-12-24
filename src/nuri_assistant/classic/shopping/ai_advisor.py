@@ -22,7 +22,6 @@ class ShoppingAdvisorError(RuntimeError):
 class AIAdvice:
     text: str
     model: str
-    used_web_search: bool
 
 
 def advise_purchase(
@@ -88,7 +87,7 @@ def advise_purchase(
     text = _extract_output_text(data)
     if not text:
         raise ShoppingAdvisorError("AI 응답에서 추천 내용을 찾지 못했습니다. 잠시 후 다시 시도하세요.")
-    return AIAdvice(text=text, model=payload["model"], used_web_search=True)
+    return AIAdvice(text=text, model=payload["model"])
 
 
 def _extract_output_text(response: dict[str, Any]) -> str:

@@ -6,7 +6,7 @@
   },
   "permissions": {
     "allow": [
-      "Bash(python3 -m pyflakes src tests tools)",
+      "Bash(python3 -m ruff check src tests tools)",
       "Bash(python3 -m unittest discover -s tests)",
       "Bash(python3 -W error::ResourceWarning -m unittest discover -s tests)",
       "Bash(git status:*)",

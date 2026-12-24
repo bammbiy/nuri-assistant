@@ -4,7 +4,8 @@ import html
 import json
 import re
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
+from collections.abc import Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -24,7 +25,6 @@ class Offer:
     price: int
     mall: str
     link: str
-    product_id: str = ""
 
 
 Opener = Callable[[Request], Any]
@@ -87,7 +87,7 @@ class NaverShopping:
                 continue
             if price > 0:
                 offers.append(Offer(_clean_title(item.get("title", "")), price, item.get("mallName") or "네이버",
-                                    item.get("link", ""), str(item.get("productId", ""))))
+                                    item.get("link", "")))
         return offers
 
 

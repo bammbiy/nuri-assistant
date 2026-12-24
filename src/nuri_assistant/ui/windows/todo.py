@@ -5,80 +5,24 @@ from datetime import datetime
 
 from ...schedule import WhenError, parse_when
 from ...todo import Todo, TodoStore
-from ..theme import (
-    ACCENT, BG, CARD, CARD_LINE, DANGER, FONT, SHADOW, SOFT, SUBTLE, TEXT, TODAY, button, draw_pill, entry, fit,
-    round_rect,
-)
-from .cards import CardListMixin
+from ..theme import ACCENT, CARD, DANGER, FONT, SOFT, SUBTLE, TEXT, TODAY, draw_pill, fit
+from .cards import PAD, CardListWindow, draw_card
 
 
 WIDTH = 440
-PAD = 20
 CARD_H = 56
 
 
-class TodoWindow(CardListMixin, tk.Toplevel):
+class TodoWindow(CardListWindow):
     """Open to-dos with due chips (D-3 / 오늘 / 지남), tap the circle to finish one."""
 
     def __init__(self, master: tk.Misc, store: TodoStore) -> None:
-        super().__init__(master)
-        self.title("할 일")
-        self.configure(bg=BG)
-        self.geometry(f"{WIDTH}x600")
-        self.minsize(WIDTH, 380)
-        self.attributes("-topmost", True)
-        self.store = store
-        self._armed: int | None = None
+        super().__init__(master, store, "할 일", (WIDTH, 600), min_height=380)
 
-        header = tk.Frame(self, bg=BG)
-        header.pack(fill="x", padx=PAD, pady=(18, 8))
-        tk.Label(header, text="할 일", font=(FONT, 17, "bold"), bg=BG, fg=TEXT).pack(side="left")
-        self.summary = tk.Label(header, font=(FONT, 10), bg=BG, fg=SUBTLE)
-        self.summary.pack(side="left", padx=(10, 0), pady=(6, 0))
-
-        form = tk.Frame(self, bg=BG)
-        form.pack(fill="x", padx=PAD, pady=(0, 4))
-        self.title_entry = entry(form, width=18)
-        self.due_entry = entry(form, width=15)
-        self._placeholder(self.title_entry, "할 일")
-        self._placeholder(self.due_entry, "기한 (예: 금요일)")
-        self.title_entry.pack(side="left", fill="x", expand=True, ipady=6)
-        self.due_entry.pack(side="left", padx=6, ipady=6)
-        button(form, "추가", self._add).pack(side="left")
-        self.notice = tk.Label(self, text="", font=(FONT, 9), bg=BG, fg=DANGER, anchor="w")
-        self.notice.pack(fill="x", padx=PAD)
-
-        self.canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
-        self.canvas.pack(fill="both", expand=True, pady=(4, 0))
-        self.canvas.bind("<Configure>", lambda _event: self.refresh())
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.canvas.bind(sequence, self._scroll)
-        self.canvas.bind("<Button-1>", self._disarm, add="+")
-        self.bind("<FocusIn>", lambda event: self.refresh() if event.widget is self else None)
-        self.bind("<Escape>", lambda _event: self.destroy())
-
-    # ----- form -----------------------------------------------------------------------
-
-    def _placeholder(self, widget: tk.Entry, hint: str) -> None:
-        def show(_event=None) -> None:
-            if not widget.get():
-                widget.insert(0, hint)
-                widget.configure(fg=SUBTLE)
-                widget.is_hint = True
-
-        def clear(_event=None) -> None:
-            if getattr(widget, "is_hint", False):
-                widget.delete(0, "end")
-                widget.configure(fg=TEXT)
-                widget.is_hint = False
-
-        widget.bind("<FocusIn>", clear)
-        widget.bind("<FocusOut>", show)
-        widget.bind("<Return>", lambda _event: self._add())
-        show()
-
-    def _value(self, widget: tk.Entry) -> str:
-        return "" if getattr(widget, "is_hint", False) else widget.get().strip()
+        self.summary = self._add_summary(self._add_header("할 일"))
+        self.title_entry, self.due_entry = self._add_form(("할 일", 18), ("기한 (예: 금요일)", 15))
+        self.notice = self._add_notice()
+        self._add_card_list()
 
     def _add(self) -> None:
         title, due_text = self._value(self.title_entry), self._value(self.due_entry)
@@ -94,10 +38,7 @@ class TodoWindow(CardListMixin, tk.Toplevel):
             due, all_day = when.start, when.all_day
         self.store.add(title, due, all_day)
         self.notice.configure(text="")
-        for widget in (self.title_entry, self.due_entry):
-            widget.delete(0, "end")
-            widget.event_generate("<FocusOut>")
-        self.canvas.focus_set()
+        self._clear_form(self.title_entry, self.due_entry)
         self.refresh()
 
     # ----- drawing ----------------------------------------------------------------------
@@ -105,21 +46,14 @@ class TodoWindow(CardListMixin, tk.Toplevel):
     def refresh(self) -> None:
         if not self.winfo_exists():
             return
-        canvas = self.canvas
-        canvas.delete("all")
-        width = max(canvas.winfo_width(), WIDTH)
+        canvas, width = self.canvas, self._clear_canvas()
         todos, done = self.store.open(), self.store.recently_done(5)
         today = datetime.now().date()
         overdue = sum(1 for todo in todos if todo.due and todo.due.date() < today)
         self.summary.configure(text=f"{len(todos)}개 남음" + (f" · 기한 지남 {overdue}개" if overdue else ""))
         if not todos and not done:
-            cx, cy = width // 2, max(canvas.winfo_height() // 2 - 40, 110)
-            canvas.create_oval(cx - 34, cy - 70, cx + 34, cy - 2, fill=SOFT, outline="")
-            canvas.create_line(cx - 14, cy - 36, cx - 4, cy - 26, cx + 16, cy - 48, fill=ACCENT, width=5, capstyle="round", joinstyle="round")
-            canvas.create_text(cx, cy + 22, text="할 일이 없어요", font=(FONT, 12, "bold"), fill=TEXT)
-            canvas.create_text(cx, cy + 42, text="위에 적거나 비서에게\n\"보고서 금요일까지 해야 해\"라고 말해 보세요.",
-                               anchor="n", font=(FONT, 10), fill=SUBTLE, justify="center")
-            canvas.configure(scrollregion=(0, 0, width, canvas.winfo_height()))
+            self._draw_empty(width, "할 일이 없어요", "위에 적거나 비서에게\n\"보고서 금요일까지 해야 해\"라고 말해 보세요.",
+                             self._check_glyph)
             return
         y = 6
         for todo in todos:
@@ -131,11 +65,14 @@ class TodoWindow(CardListMixin, tk.Toplevel):
                 y = self._card(todo, y, width, today)
         canvas.configure(scrollregion=(0, 0, width, y + PAD))
 
+    def _check_glyph(self, cx: int, cy: int) -> None:
+        self.canvas.create_line(cx - 14, cy - 36, cx - 4, cy - 26, cx + 16, cy - 48, fill=ACCENT, width=5,
+                                capstyle="round", joinstyle="round")
+
     def _card(self, todo: Todo, y: int, width: int, today) -> int:
         canvas = self.canvas
         x1, x2, y2 = PAD, width - PAD, y + CARD_H
-        round_rect(canvas, x1, y + 2, x2, y2 + 2, 12, fill=SHADOW, outline="")
-        round_rect(canvas, x1, y, x2, y2, 12, fill=CARD, outline=CARD_LINE, width=1)
+        draw_card(canvas, x1, y, x2, y2)
 
         # Check circle
         cx, cy = x1 + 24, y + CARD_H // 2

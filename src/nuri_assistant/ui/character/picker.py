@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import tkinter as tk
-from typing import Callable, Iterable
+from collections.abc import Callable, Iterable
 
 from ...companion import Persona
 from ..theme import ACCENT, ACCENT_DARK, BG, CARD, FONT, TEXT

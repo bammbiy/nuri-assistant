@@ -41,7 +41,7 @@ class SourcesTest(unittest.TestCase):
         ]}
         offers = NaverShopping("id", "secret", opener_returning(payload, seen)).search("에어팟 프로")
 
-        self.assertEqual(offers, [Offer("에어팟 프로 2세대", 289000, "쿠팡", "https://a", "1")])
+        self.assertEqual(offers, [Offer("에어팟 프로 2세대", 289000, "쿠팡", "https://a")])
         request = seen[0]
         self.assertEqual(request.get_header("X-naver-client-id"), "id")
         self.assertIn("exclude=used%3Arental%3Acbshop", request.full_url)
@@ -111,7 +111,7 @@ class CheckerAndToolsTest(unittest.TestCase):
 
     def test_errors_are_recorded_not_raised(self) -> None:
         watch = self.store.add("없는상품")
-        checker = PriceChecker(self.store, lambda: [])
+        checker = PriceChecker(self.store, list)
 
         result = checker.check(watch)
 
@@ -145,7 +145,7 @@ class CheckerAndToolsTest(unittest.TestCase):
         self.assertEqual(result["cheapest"], ["289,000원 몰 - 에어팟 프로 정품"])
 
     def test_without_keys_tools_explain(self) -> None:
-        tools = PriceTools(self.store, PriceChecker(self.store, lambda: []))
+        tools = PriceTools(self.store, PriceChecker(self.store, list))
         self.assertIn("API 키", tools.execute("add_price_watch", {"query": "x"})["error"])
         self.assertTrue(tools.execute("add_price_watch", {"url": "https://shop/1"})["ok"])
 

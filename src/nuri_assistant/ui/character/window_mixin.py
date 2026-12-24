@@ -12,10 +12,7 @@ import tkinter as tk
 
 from ...presence import foreground_fullscreen
 from ...screen import Rect, all_monitors, default_position, is_reachable, work_area
-from .timing import (
-    CANVAS_HEIGHT, CHAT_HIDE_DELAY_MS, DRAG_THRESHOLD_PX, FULL_EXTRA, HEAD_SHARE, KEEP_ON_TOP_MS, POINTER_POLL_MS,
-    WIDTH,
-)
+from .timing import CANVAS_HEIGHT, CHAT_HIDE_DELAY_MS, DRAG_THRESHOLD_PX, FULL_EXTRA, HEAD_SHARE, WIDTH
 
 
 class WindowMixin:
@@ -36,12 +33,6 @@ class WindowMixin:
 
     def _monitors(self) -> Rect:
         return all_monitors(self.winfo_screenwidth(), self.winfo_screenheight())
-
-    def _keep_on_screen(self) -> None:
-        try:
-            self._stay_visible()
-        finally:
-            self.after(KEEP_ON_TOP_MS, self._keep_on_screen)
 
     def _stay_visible(self) -> None:
         """Windows drops "topmost" after full-screen apps or other topmost windows, and a
@@ -121,15 +112,9 @@ class WindowMixin:
     def _idle_hint(self) -> str:
         return f"{self.persona.name}에게 말 걸기…"
 
-    def _watch_pointer(self) -> None:
+    def _update_hover(self) -> None:
         """Show the chat box while the mouse is on the character (or the box itself)."""
 
-        try:
-            self._update_hover()
-        finally:
-            self.after(POINTER_POLL_MS, self._watch_pointer)
-
-    def _update_hover(self) -> None:
         px, py = self.winfo_pointerxy()
         x, y = px - self.canvas.winfo_rootx(), py - self.canvas.winfo_rooty()
         box = self.canvas.bbox("character")

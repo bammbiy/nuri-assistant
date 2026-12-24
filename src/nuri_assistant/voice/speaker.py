@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import queue
 import threading
-from typing import Callable
+from collections.abc import Callable
 
 from ..puppet.lipsync import MouthLine
 from .player import play_wav
@@ -41,7 +41,7 @@ class VoiceSpeaker:
         thread.start()
         return thread
 
-    def stream(self, voice_id: int) -> "VoiceStream":
+    def stream(self, voice_id: int) -> VoiceStream:
         """Start a line that is spoken part by part as the parts arrive."""
 
         self._generation += 1

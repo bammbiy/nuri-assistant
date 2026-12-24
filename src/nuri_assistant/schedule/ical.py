@@ -7,25 +7,18 @@ datetimes. Anything that cannot be understood is skipped instead of raising.
 
 from __future__ import annotations
 
-import calendar
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone, tzinfo
-from typing import Iterator
+from itertools import islice
+from collections.abc import Iterator
+from zoneinfo import ZoneInfo
 
-try:  # Windows may ship without tz data
-    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-except ImportError:  # pragma: no cover
-    ZoneInfo = None  # type: ignore[assignment,misc]
-    ZoneInfoNotFoundError = KeyError  # type: ignore[assignment,misc]
+from .recurrence import MAX_ITERATIONS, occurrences, split_rule
 
 EMPTY_TITLE = "(제목 없음)"
 MAX_TITLE = 120
-MAX_ITERATIONS = 40000  # a daily event keeps working for about a century after its first day
-
-_WEEKDAYS = {"MO": 0, "TU": 1, "WE": 2, "TH": 3, "FR": 4, "SA": 5, "SU": 6}
-_BYDAY_RE = re.compile(r"^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$")
-_SUPPORTED_RULE_KEYS = {"FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "WKST"}
+HORIZON_SLACK = timedelta(days=2)  # zone offsets can move an occurrence across the window's edge
 
 
 @dataclass(frozen=True)
@@ -50,7 +43,7 @@ class _Raw:
 
 
 def _unfold(text: str) -> list[str]:
-    text = text.lstrip("﻿").replace("\r\n", "\n").replace("\r", "\n")
+    text = text.lstrip("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
     out: list[str] = []
     for line in text.split("\n"):
         if line[:1] in (" ", "\t") and out:
@@ -109,11 +102,11 @@ def _make_title(value: str) -> str:
 
 
 def _find_zone(tzid: str) -> tzinfo | None:
-    if ZoneInfo is None or not tzid:
+    if not tzid:
         return None
     try:
         return ZoneInfo(tzid)
-    except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
+    except (KeyError, ValueError, OSError):  # unknown name, or Windows without tz data
         return None
 
 
@@ -145,135 +138,6 @@ def _to_local(wall: datetime, zone: tzinfo | None, tz: tzinfo | None) -> datetim
     return wall.replace(tzinfo=zone).astimezone(tz).replace(tzinfo=None)
 
 
-def _parse_rule(rrule: str) -> dict[str, str] | None:
-    parts: dict[str, str] = {}
-    for item in rrule.split(";"):
-        if not item.strip():
-            continue
-        key, sep, val = item.partition("=")
-        if not sep:
-            return None
-        parts[key.strip().upper()] = val.strip()
-    return parts
-
-
-def _parse_byday(value: str) -> list[tuple[int | None, int]] | None:
-    out: list[tuple[int | None, int]] = []
-    for item in value.upper().split(","):
-        m = _BYDAY_RE.match(item.strip())
-        if not m:
-            return None
-        ordinal = int(m.group(1)) if m.group(1) else None
-        if ordinal is not None and not (1 <= abs(ordinal) <= 5):
-            return None
-        out.append((ordinal, _WEEKDAYS[m.group(2)]))
-    return out or None
-
-
-def _month_days(year: int, month: int, byday, bymonthday, default_day: int) -> list[int]:
-    ndays = calendar.monthrange(year, month)[1]
-    sets: list[set[int]] = []
-    if bymonthday is not None:
-        days = set()
-        for d in bymonthday:
-            if d > 0 and d <= ndays:
-                days.add(d)
-            elif d < 0 and ndays + d + 1 >= 1:
-                days.add(ndays + d + 1)
-        sets.append(days)
-    if byday is not None:
-        first_wd = calendar.monthrange(year, month)[0]
-        days = set()
-        for ordinal, wd in byday:
-            all_days = list(range(1 + (wd - first_wd) % 7, ndays + 1, 7))
-            if ordinal is None:
-                days.update(all_days)
-            elif ordinal > 0 and ordinal <= len(all_days):
-                days.add(all_days[ordinal - 1])
-            elif ordinal < 0 and -ordinal <= len(all_days):
-                days.add(all_days[ordinal])
-        sets.append(days)
-    if not sets:
-        return [default_day] if default_day <= ndays else []
-    result = sets[0]
-    for s in sets[1:]:
-        result = result & s
-    return sorted(result)
-
-
-def _occurrences(start: datetime, rule: dict[str, str] | None) -> Iterator[datetime]:
-    """Yield wall-clock occurrences in increasing order (the first is ``start``)."""
-    yield start
-    if not rule:
-        return
-    if set(rule) - _SUPPORTED_RULE_KEYS:
-        return
-    freq = rule.get("FREQ", "").upper()
-    try:
-        interval = int(rule.get("INTERVAL", "1"))
-    except ValueError:
-        return
-    if interval < 1 or freq not in ("DAILY", "WEEKLY", "MONTHLY", "YEARLY"):
-        return
-    byday = None
-    if "BYDAY" in rule:
-        byday = _parse_byday(rule["BYDAY"])
-        if byday is None:
-            return
-    bymonthday = None
-    if "BYMONTHDAY" in rule:
-        try:
-            bymonthday = [int(x) for x in rule["BYMONTHDAY"].split(",")]
-        except ValueError:
-            return
-        if any(d == 0 or abs(d) > 31 for d in bymonthday):
-            return
-    if freq != "MONTHLY" and bymonthday is not None:
-        return
-    if byday is not None:
-        if freq == "WEEKLY" and any(o is not None for o, _ in byday):
-            return
-        if freq not in ("WEEKLY", "MONTHLY"):
-            return
-
-    t = start.time()
-    try:
-        if freq == "DAILY":
-            for k in range(1, MAX_ITERATIONS):
-                yield start + timedelta(days=k * interval)
-        elif freq == "WEEKLY":
-            wds = sorted({wd for _, wd in byday}) if byday else [start.weekday()]
-            monday = start.date() - timedelta(days=start.weekday())
-            for k in range(MAX_ITERATIONS):
-                base = monday + timedelta(days=7 * interval * k)
-                for wd in wds:
-                    dt = datetime.combine(base + timedelta(days=wd), t)
-                    if dt > start:
-                        yield dt
-        elif freq == "MONTHLY":
-            for k in range(MAX_ITERATIONS):
-                idx = start.year * 12 + start.month - 1 + k * interval
-                year, month = divmod(idx, 12)
-                month += 1
-                if year > 9999:
-                    return
-                for d in _month_days(year, month, byday, bymonthday, start.day):
-                    dt = datetime(year, month, d, start.hour, start.minute, start.second)
-                    if dt > start:
-                        yield dt
-        else:  # YEARLY
-            for k in range(1, MAX_ITERATIONS):
-                year = start.year + k * interval
-                if year > 9999:
-                    return
-                try:
-                    yield start.replace(year=year)
-                except ValueError:  # Feb 29 in a non-leap year
-                    continue
-    except (OverflowError, ValueError):
-        return
-
-
 class _Skip:
     """Set of local datetimes and whole dates to leave out."""
 
@@ -300,9 +164,7 @@ def _collect_events(text: str) -> list[_Raw]:
     stack: list[str] = []
     current: list[tuple[str, dict[str, str], str]] | None = None
     raws: list[_Raw] = []
-    for idx, line in enumerate(_unfold(text)):
-        if not line.strip():
-            continue
+    for line in _unfold(text):
         parsed = _split_line(line)
         if parsed is None:
             continue
@@ -321,7 +183,7 @@ def _collect_events(text: str) -> list[_Raw]:
                 while stack:
                     popped = stack.pop()
                     if popped == "VEVENT" and current is not None:
-                        raw = _build_raw(current, len(raws))
+                        raw = _build_raw(current)
                         if raw is not None:
                             raws.append(raw)
                         current = None
@@ -333,7 +195,7 @@ def _collect_events(text: str) -> list[_Raw]:
     return raws
 
 
-def _build_raw(props: list[tuple[str, dict[str, str], str]], seq: int) -> _Raw | None:
+def _build_raw(props: list[tuple[str, dict[str, str], str]]) -> _Raw | None:
     first: dict[str, tuple[dict[str, str], str]] = {}
     exdates: list[tuple[str, dict[str, str]]] = []
     for name, params, value in props:
@@ -371,65 +233,55 @@ def parse_ics(text: str, window_start: datetime, window_end: datetime,
     """
     try:
         raws = _collect_events(text or "")
-    except Exception:
+    except Exception:  # noqa: BLE001 - a broken file reads as an empty calendar
         return []
 
+    # Occurrences that were moved or edited on their own: left out of the series they belong to.
     overrides: dict[str, _Skip] = {}
     for raw in raws:
         if raw.recurrence_id is not None:
-            value, params = raw.recurrence_id
-            overrides.setdefault(raw.uid, _Skip()).add(value, params, raw.zone, tz)
+            overrides.setdefault(raw.uid, _Skip()).add(*raw.recurrence_id, raw.zone, tz)
 
     found: dict[tuple[str, datetime], CalendarEvent] = {}
-
-    def emit(raw: _Raw, local: datetime) -> None:
-        if window_start <= local < window_end:
-            found.setdefault((raw.uid, local), CalendarEvent(raw.uid, raw.title, local, raw.all_day))
-
-    horizon = window_end + timedelta(days=2)  # slack for zone offsets
     for raw in raws:
         if raw.cancelled:
             continue
         try:
-            if raw.recurrence_id is not None:
-                emit(raw, _to_local(raw.wall, raw.zone, tz))
-                continue
-            rule = _parse_rule(raw.rrule) if raw.rrule else None
-            until = rule.get("UNTIL") if rule else None
-            count = None
-            if rule and "COUNT" in rule:
-                try:
-                    count = int(rule["COUNT"])
-                except ValueError:
-                    rule = None
-                else:
-                    if count < 1:
-                        rule = None
-            exskip = _Skip()
-            for value, params in raw.exdates:
-                exskip.add(value, params, raw.zone, tz)
-            until_check = _make_until(until, tz, raw.zone) if until else None
-            override = overrides.get(raw.uid)
-            n = 0
-            for wall in _occurrences(raw.wall, rule):
-                n += 1
-                if n > MAX_ITERATIONS or (count is not None and n > count):
-                    break
-                if wall > horizon:
-                    break
-                local = _to_local(wall, raw.zone, tz)
-                if until_check is not None and not until_check(wall, local):
-                    break
-                if local in exskip or (override is not None and local in override):
-                    continue
-                emit(raw, local)
-        except Exception:
+            for local in _starts(raw, overrides.get(raw.uid), window_end + HORIZON_SLACK, tz):
+                if window_start <= local < window_end:
+                    found.setdefault((raw.uid, local), CalendarEvent(raw.uid, raw.title, local, raw.all_day))
+        except Exception:  # noqa: BLE001 - one unreadable event must not hide the others
             continue
-
     return sorted(found.values(), key=lambda e: (e.start, e.title, e.uid))
 
 
-def _make_until(until: str, tz: tzinfo | None, zone: tzinfo | None):
+def _starts(raw: _Raw, override: _Skip | None, horizon: datetime, tz: tzinfo | None) -> Iterator[datetime]:
+    """Local start times of one event, up to ``horizon`` (wall clock)."""
+    if raw.recurrence_id is not None:
+        yield _to_local(raw.wall, raw.zone, tz)
+        return
+    rule = split_rule(raw.rrule) if raw.rrule else None
+    limit, allowed = MAX_ITERATIONS, None
+    if rule:
+        if "UNTIL" in rule:
+            allowed = _make_until(rule["UNTIL"], tz)
+        try:
+            limit = min(limit, int(rule.get("COUNT", limit)))
+        except ValueError:
+            rule = None  # unreadable COUNT: the first occurrence only
+    skipped = _Skip()
+    for value, params in raw.exdates:
+        skipped.add(value, params, raw.zone, tz)
+
+    for wall in islice(occurrences(raw.wall, rule), max(limit, 0)):
+        local = _to_local(wall, raw.zone, tz)
+        if wall > horizon or (allowed is not None and not allowed(wall, local)):
+            return
+        if local not in skipped and (override is None or local not in override):
+            yield local
+
+
+def _make_until(until: str, tz: tzinfo | None):
     """Build a predicate (wall, local) -> bool telling whether an occurrence is allowed."""
     u = until.strip()
     try:

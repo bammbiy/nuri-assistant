@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-import queue
-import threading
 import tkinter as tk
-from typing import Callable
+from collections.abc import Callable
 
 from ...companion import CompanionSettings
-from ..theme import ACCENT_DARK, BG, DANGER, FONT, SOFT, SOFT_HOVER, SUBTLE, TEXT, button, entry
+from ..theme import ACCENT_DARK, BG, DANGER, FONT, SOFT, SOFT_HOVER, SUBTLE, TEXT, button, checkbox, entry
+from .dialog import Dialog
 
 
-POLL_MS = 150
 HISTORY_MIN, HISTORY_MAX = 4, 100
 SMALL_MODEL = "qwen3:4b"  # suggested for light mode; still calls tools, needs about half the memory
 
 
-class AISettingsWindow(tk.Toplevel):
+class AISettingsWindow(Dialog):
     """Model name (with installed-model chips), Ollama address, conversation memory length and light mode."""
 
     def __init__(
@@ -24,17 +22,10 @@ class AISettingsWindow(tk.Toplevel):
         installed: Callable[[], list[str]],
         on_save: Callable[..., None],
     ) -> None:
-        super().__init__(master)
-        self.title("AI 설정")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
+        super().__init__(master, "AI 설정")
         self.on_save = on_save
-        self._results: queue.Queue = queue.Queue()
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=24, pady=20)
-        tk.Label(body, text="AI 설정", font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+        body = self.body
         tk.Label(body, text="대화는 이 PC의 Ollama가 맡아요.", font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w", pady=(2, 14))
 
         tk.Label(body, text="모델 이름", font=(FONT, 10, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
@@ -60,9 +51,7 @@ class AISettingsWindow(tk.Toplevel):
         tk.Label(row, text=f"개 ({HISTORY_MIN}~{HISTORY_MAX}, 길수록 느려져요)", font=(FONT, 9), bg=BG, fg=SUBTLE).pack(side="left")
 
         self.light = tk.BooleanVar(value=settings.light_mode)
-        tk.Checkbutton(body, text="가벼운 모드", variable=self.light, font=(FONT, 10, "bold"), bg=BG, fg=TEXT,
-                       activebackground=BG, selectcolor="#ffffff", highlightthickness=0, bd=0, anchor="w",
-                       command=self._light_hint).pack(fill="x", pady=(14, 0))
+        checkbox(body, "가벼운 모드", self.light, bold=True, command=self._light_hint).pack(fill="x", pady=(14, 0))
         tk.Label(body, text="음성을 끄고, 움직임을 줄이고, AI가 한 번에 읽는 양을 줄여요. 느린 PC·노트북용.",
                  font=(FONT, 9), bg=BG, fg=SUBTLE, wraplength=380, justify="left").pack(anchor="w")
         self.light_note = tk.Label(body, text="", font=(FONT, 9), bg=BG, fg=ACCENT_DARK, cursor="hand2",
@@ -77,32 +66,9 @@ class AISettingsWindow(tk.Toplevel):
         actions.pack(fill="x", pady=(8, 0))
         button(actions, "저장", self._save).pack(side="right")
         button(actions, "취소", self.destroy, primary=False).pack(side="right", padx=6)
-        self.bind("<Escape>", lambda _event: self.destroy())
         self.bind("<Return>", lambda _event: self._save())
 
-        threading.Thread(target=self._load_models, args=(installed,), daemon=True).start()
-        self.after(POLL_MS, self._poll)
-
-    # ----- installed models (worker thread -> queue -> Tk) ------------------------------
-
-    def _load_models(self, installed: Callable[[], list[str]]) -> None:
-        try:
-            self._results.put(("models", list(installed())))
-        except Exception:
-            self._results.put(("error", None))
-
-    def _poll(self) -> None:
-        try:
-            if not self.winfo_exists():
-                return
-            try:
-                kind, value = self._results.get_nowait()
-            except queue.Empty:
-                self.after(POLL_MS, self._poll)
-                return
-            self._show_models(value if kind == "models" else None)
-        except tk.TclError:
-            return
+        self.run_in_background(installed, self._show_models, lambda _exc: self._show_models(None))
 
     def _show_models(self, models: list[str] | None) -> None:
         self.chips_note.pack_forget()

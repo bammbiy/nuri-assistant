@@ -31,7 +31,7 @@ class ConversationStore:
             )
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
-        return connect(self.db_path)
+        return connect(self.db_path, rows=True)
 
     def add(self, persona_id: str, role: str, content: str) -> None:
         if role not in {"user", "assistant"}:
@@ -46,7 +46,6 @@ class ConversationStore:
         """Return the last ``limit`` messages, oldest first."""
 
         with self._connect() as conn:
-            conn.row_factory = sqlite3.Row
             rows = conn.execute(
                 """
                 SELECT role, content, created_at

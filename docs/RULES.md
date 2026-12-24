@@ -13,7 +13,7 @@ src/nuri_assistant/
 │                brain(모델→도구→모델 루프 최대 4회, 대화 기억, 일본어 번역, 음성 문장 콜백 on_voice), reply(표정 태그·<think>·<ja> 처리, take_voice로 일본어 문장 단위),
 │                memory(캐릭터별 대화), settings(companion.json), affection(캐릭터별 친밀도: 처음·친근·가까움·단짝, 하루 상한),
 │                toolbox(도구 묶음 라우팅, ConfirmingTools 기반 클래스, "응"/"아니" 판정 parse_confirmation)
-├── schedule/    timeparse(한국어 날짜 해석), store, tools(add/list/cancel_event), ical(.ics 해석)·calsync(캘린더 읽어 오기)
+├── schedule/    timeparse(한국어 날짜 해석), store, tools(add/list/cancel_event), ical(.ics 해석)·recurrence(반복 규칙 RRULE 펼치기)·calsync(캘린더 읽어 오기)
 ├── todo/        store(마감·잔소리 시점), tools(add/list/complete/delete_todo)
 ├── focus/       timer(집중·휴식 단계), tools(start/stop/status) — 확인 카드 없이 바로 실행, log(끝난 집중 블록 기록, 하루 정리용)
 ├── presence/    idle(Windows 마지막 입력 시각만), tracker(돌아옴 인사·쉬는 시간·물 알림 시점, 순수 로직),
@@ -41,10 +41,11 @@ src/nuri_assistant/
 ├── crashlog.py  error.log 기록과 시작 실패 안내창
 ├── screen.py    창 위치 계산: 작업 영역(작업 표시줄 제외)·모든 모니터 영역, 오른쪽 아래 기본 위치
 └── ui/          theme(색·글꼴·공용 위젯·round_rect·draw_pill). ui/__init__은 아무것도 import하지 않음
-    ├── character/  mascot(캐릭터 창, 앱의 중심: 시작·창 만들기·그리기·말풍선·대화와 이벤트 큐·확인 카드),
-    │               MascotApp에 섞이는 믹스인: window_mixin(위치·항상 위·전체 화면·끌기·마우스), routine_mixin(일정 알림·브리핑·하루 정리·
+    ├── character/  mascot(캐릭터 창, 앱의 중심: 시작·상태·창 만들기·반복 작업 등록·이벤트 큐),
+    │               MascotApp에 섞이는 믹스인: character_mixin(정지 그림·깜박임·표정·말풍선), conversation_mixin(대화 보내기·답변·모델 확인),
+    │               card_mixin(확인 카드), puppet_mixin(움직이는 2.5D), calendar_mixin(캘린더 읽기), window_mixin(위치·항상 위·전체 화면·끌기·마우스), routine_mixin(일정 알림·브리핑·하루 정리·
     │               정각·혼잣말·친밀도·자리 비움), watch_mixin(다운로드·복사한 글), timer_mixin(집중 타이머), voice_mixin(음성),
-    │               price_mixin(가격 확인), menu_mixin(설정 창·비서 선택·이름·기록), timing(시간·크기 상수),
+    │               price_mixin(가격 확인), menu_mixin(메뉴 구성·설정 창·비서 선택·이름·기록), timing(시간·크기 상수),
     │               art(프레임 찾기·캐시), speech_bubble(말풍선), timer_badge(타이머 배지), chatbox, confirm_card,
     │               picker(비서 선택), placeholder(그림 없는 캐릭터)
     ├── windows/    메뉴에서 여는 파스텔 창: schedule, todo, price(최저가), price_settings, voice_settings,
@@ -52,8 +53,9 @@ src/nuri_assistant/
     │               rename_preview(대화 파일 정리의 전체 목록, 확인 카드 "목록" 버튼),
     │               rename_settings(파일 정리 설정: 이름 형식·기본 매체코드·파일 종류·정리된 파일 건너뛰기),
     │               routine_settings(생활 알림 설정: 브리핑·하루 정리 시각, 날씨 도시, 혼잣말 빈도·알림 종류별 끄기·전체 화면 조용히, 자리 비움·쉬는 시간·물 알림),
-│               privacy(첫 실행·메뉴 "개인정보 안내": 밖으로 나가는 것과 보지 않는 것),
-    │               cards(카드 목록 창 공용: 두 번 눌러 삭제, 휠 스크롤)
+    │               privacy(첫 실행·메뉴 "개인정보 안내": 밖으로 나가는 것과 보지 않는 것),
+    │               dialog(설정 창 공용 바탕 Dialog: 제목·여백·Esc·느린 작업 돌리기),
+    │               cards(카드 목록 창 공용 바탕 CardListWindow: 머리글·입력 줄·빈 화면·두 번 눌러 삭제, 스크롤만 필요하면 ScrollCanvasMixin)
     └── classic/    desktop(파일 정리 도구), assistant(옛 파일/구매 비서 창)
 tests/           test_<영역>.py (ui_smoke: 앱을 띄워 메뉴의 창을 모두 여는 확인, classic, companion, schedule, pricewatch, todo_focus_voice, announcements, services, entry, screen, presence, weather, routine, affection, memo, pcwatch, fun, interaction, autostart)
 assets/characters/<id>/        상반신 프레임 405×344 + 원본 시트 2장 (reference_sheet, reference_expressions)
@@ -86,8 +88,9 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 - 도구 호출 라운드에서만 일본어를 말하고 최종 답변 음성이 빠지던 것(`voiced`는 최종 라운드 기준). 음성 스트림은 `_ask`의 `finally`에서 닫음.
 - 시스템 프롬프트와 도구 설명이 2048 토큰을 넘으므로 `num_ctx`를 줄이면 앞이 잘림.
 - 가져온 캘린더 일정은 읽기에 실패해도 지우지 않음(네트워크가 잠깐 끊겨 일정이 사라지지 않게).
-- 오래전에 시작한 매일 반복 일정이 반복 계산 상한에 걸려 안 나오던 것(`ical.MAX_ITERATIONS`).
+- 오래전에 시작한 매일 반복 일정이 반복 계산 상한에 걸려 안 나오던 것(`recurrence.MAX_ITERATIONS`).
 - 한국어 출력이 깃허브의 Windows 콘솔에서 인코딩 오류를 내던 것. CI에서 도는 스크립트는 출력 인코딩을 utf-8로 바꿈.
+- 음성 설정 창이 작업 스레드에서 `after()`를 불러, 창을 연 순간에 따라 목소리 목록이 "불러오는 중"에서 멈추던 것. 창에서 느린 일은 `Dialog.run_in_background`만 씀.
 - `MascotApp`은 믹스인과 이름 공간을 같이 씀. 새 속성 이름이 기존 메서드(`_setup_window` 등)와 겹치지 않는지 확인.
 
 ## 코드 관례
@@ -97,12 +100,12 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 - 파일 이동은 `classic.core.operations.move_no_clobber`만 씁니다. `Path.rename`은 macOS/Linux에서 기존 파일을 덮어씁니다.
 - 새 도구 묶음은 `specs`, `execute`, `take_pending`, `owns`, `confirm`을 갖춘 클래스로 만들어(확인 카드가 필요하면 `ConfirmingTools`를 상속하고 `action_type`만 지정) `services.py`의 `ToolBox([...])`에 넣고, 페르소나 시스템 프롬프트(`personas.py`의 `abilities`)에 쓰임새를 한 줄 추가합니다. 확인 카드는 액션의 `kind`(add/done/rename/undo는 보라 버튼, cancel/delete는 빨간 버튼, 버튼 글자는 `confirm_card.YES_LABELS`), `heading`, `when`, `title`만 읽습니다(`companion.toolbox.ConfirmableAction`).
 - 앱이 스스로 하는 대사(원칙 5)는 `announcements.py`에서 조립하고 `tests/test_announcements.py`에 사례를 넣습니다. `MascotApp`은 저장소 갱신과 `talk()`/`say()`만 합니다.
-- `MascotApp`의 새 메서드는 성격에 맞는 믹스인 파일(`ui/character/*_mixin.py`)에 넣습니다. 믹스인은 `mascot.py`를 import하지 않고, `__init__`을 갖지 않으며(상태는 `MascotApp.__init__`에서 만듦), 상수는 `timing.py`에서 가져옵니다. 새 이벤트 종류는 `mascot.py`의 `_handle_event` 표에 등록합니다.
+- `MascotApp`의 새 메서드는 성격에 맞는 믹스인 파일(`ui/character/*_mixin.py`)에 넣습니다. 믹스인은 `mascot.py`를 import하지 않고, `__init__`을 갖지 않으며(상태는 `MascotApp._init_state`에서 만듦), 상수는 `timing.py`에서 가져옵니다. 새 이벤트 종류는 `mascot.py`의 `_handle_event` 표에 등록합니다.
 - 캐릭터 창의 시간 값(깜박임, 입 움직임, 표정 복귀, 폴링 주기 등)은 `ui/character/timing.py`의 `*_MS`·`*_S` 상수에 모여 있습니다.
 - 테스트용 가짜 클라이언트의 `chat_stream`은 `(model, messages, options=None, tools=None)`을 받아야 합니다.
-- 오류가 나도 창은 보여야 합니다. 시작 실패는 `app.main()`이 `crashlog`로 `error.log`에 남기고 안내창을 띄웁니다. Tk 콜백 예외는 `MascotApp.report_callback_exception`이 기록하고, 숨겨진 창(비서 선택 중)이면 다시 보이게 합니다. `after()`로 반복하는 루프는 본문을 별도 함수로 빼고 `finally`에서 다시 예약합니다(예외 한 번에 루프가 멈추면 앱이 굳은 것처럼 보임).
+- 오류가 나도 창은 보여야 합니다. 시작 실패는 `app.main()`이 `crashlog`로 `error.log`에 남기고 안내창을 띄웁니다. Tk 콜백 예외는 `MascotApp.report_callback_exception`이 기록하고, 숨겨진 창(비서 선택 중)이면 다시 보이게 합니다. 반복 작업은 `MascotApp._start_loops`에 `self._every(간격, 한 번 할 일)`로 등록합니다. `_every`가 예외가 나도 다음 차례를 예약합니다(예외 한 번에 루프가 멈추면 앱이 굳은 것처럼 보임).
 - import는 패키지 안에서 상대 경로(`from ..schedule import ...`)만 씁니다. `from nuri_assistant import`처럼 쓰면 테스트(`src.nuri_assistant`)에서 패키지가 두 번 로드됩니다. 순서는 표준 라이브러리 → 점이 많은 상대 import → 점이 적은 상대 import, 그 안에서는 이름순.
-- 새 창은 쓰임새에 맞는 `ui/` 하위 폴더에 둡니다: 캐릭터 캔버스에 그리는 것은 `character/`, 메뉴에서 여는 창은 `windows/`, 파일 정리 도구 쪽은 `classic/`. 공용 그리기 함수는 `ui/theme.py`, 카드 목록 창 공용 동작은 `ui/windows/cards.py`에 둡니다(`windows/`의 창끼리는 서로 import하지 않음).
+- 새 창은 쓰임새에 맞는 `ui/` 하위 폴더에 둡니다: 캐릭터 캔버스에 그리는 것은 `character/`, 메뉴에서 여는 창은 `windows/`, 파일 정리 도구 쪽은 `classic/`. 공용 그리기 함수는 `ui/theme.py`에 둡니다. 크기가 고정된 설정 창은 `windows/dialog.py`의 `Dialog`를, 저장소 항목을 카드로 보여 주는 창은 `windows/cards.py`의 `CardListWindow`를 상속합니다(그 밖에 `windows/`의 창끼리는 서로 import하지 않음).
 - 최상위 `nuri_assistant/__init__.py`의 이름들은 옛 파일 정리 도구의 API를 호환용으로 다시 내보내는 것입니다. 새 기능은 각 영역 패키지에서 바로 import합니다.
 - 텍스트 파일은 항상 `encoding=`을 지정합니다(한국어 Windows 기본은 cp949). 사용자가 메모장으로 고칠 수 있는 파일은 `utf-8-sig`와 cp949도 읽습니다.
 - 백그라운드 작업(모델 호출, 가격 조회, 음성 합성)은 스레드에서 돌리고 결과는 `MascotApp.events` 큐에 `("종류", 값...)`으로 넘깁니다. 새 종류는 `_handle_event`의 표에 `_on_<종류>` 메서드로 추가합니다. 스레드에서 Tk 위젯을 직접 만지지 않습니다.
@@ -130,7 +133,7 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 
 ## UI 관례
 
-- 색과 공용 위젯은 `ui/theme.py` (파스텔 라일락: 배경 `#f6f2fb`, 강조 `#a68ae0`, 글자 `#2f2640`, 오늘/달성 `#3fae94`, 위험 `#e06c8a`). 새 창은 기본 ttk 표 대신 이 톤의 캔버스 카드로 만듭니다(일정·할 일·최저가 창 참고). 삭제는 두 번 눌러야 되게 합니다(`ui/windows/cards.py`의 `CardListMixin`). 색·글꼴은 `theme`에서 가져오고, 일부러 다른 색만 모듈에 따로 둡니다.
+- 색과 공용 위젯은 `ui/theme.py` (파스텔 라일락: 배경 `#f6f2fb`, 강조 `#a68ae0`, 글자 `#2f2640`, 오늘/달성 `#3fae94`, 위험 `#e06c8a`). 새 창은 기본 ttk 표 대신 이 톤의 캔버스 카드로 만듭니다(일정·할 일·최저가 창 참고). 삭제는 두 번 눌러야 되게 합니다(`ui/windows/cards.py`의 `CardListWindow`). 색·글꼴은 `theme`에서 가져오고, 일부러 다른 색만 모듈에 따로 둡니다.
 - 말풍선은 **모모톡(블루 아카이브 메신저) 스타일**: 캐릭터 말은 남회색 `MOMO_BUBBLE` 바탕에 흰 글씨, 내 말은 파란 `MOMO_USER`, 머리 위 말풍선의 이름표는 핑크 `MOMO_PINK`(모두 `theme.py`). 대화 기록 창은 동그란 얼굴(`CharacterArt.face`, 상반신 frame의 눈 위치 기준으로 잘라 원형 마스크, Pillow 없으면 이름만)과 이름, 말 차례의 첫 말풍선에만 꼬리. 그 밖의 창(일정·할 일·설정 등)은 파스텔 라일락 그대로.
 - 글꼴은 앱에 같이 들어 있는 **나눔스퀘어라운드**(`assets/fonts/`, OFL 1.1, 블루 아카이브 모모톡 같은 둥근 고딕 느낌, Regular·Bold만). `theme.FONT` 하나만 쓰고 글꼴 이름을 직접 적지 않습니다. Windows는 `AddFontResourceEx(FR_PRIVATE)`로 이 프로세스에만 등록하고(설치 안 함), 실패하면 맑은 고딕. 새 Tk 루트를 만들면 `apply_default_fonts(root)`로 메뉴·대화상자·ttk 글꼴도 맞춥니다. 컨테이너에서 화면을 찍을 때는 `~/.local/share/fonts`에 복사하고 `fc-cache -f`.
 - 캐릭터 창 캔버스 겹침 순서: 캐릭터 → 타이머 배지(`timer`) → 말풍선(`bubble`) → 확인 카드(`confirm`) → 채팅창(`chat`). 캐릭터를 다시 그린 뒤 이 순서로 `tag_raise`합니다.

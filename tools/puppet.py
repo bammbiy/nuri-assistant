@@ -198,7 +198,10 @@ def render(pose):
     # The bend is smooth, so it is worked out on every 4th pixel and stretched to full size.
     coarse_y, coarse_x = np.mgrid[0:-(-height // 4), 0:-(-width // 4)].astype(np.float32) * 4 + 1.5
     x, y = (coarse_x - mid_x) / dist, (coarse_y - mid_y) / dist
-    stretch = lambda field: cv2.resize(field.astype(np.float32), None, fx=4, fy=4)[:height, :width] * dist
+
+    def stretch(field):
+        return cv2.resize(field.astype(np.float32), None, fx=4, fy=4)[:height, :width] * dist
+
     out = np.zeros((height, width, 4), np.float32)
     whites = None
     flat = any(tag == "whole" for tag, _, _ in layers)

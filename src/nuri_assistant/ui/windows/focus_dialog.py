@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import tkinter as tk
-from typing import Callable
+from collections.abc import Callable
 
 from ..theme import ACCENT_DARK, BG, DANGER, FONT, SOFT, SOFT_HOVER, SUBTLE, TEXT, button, entry
+from .dialog import Dialog
 
 
 PRESETS = ((25, 5), (50, 10), (90, 15))
 FOCUS_RANGE, BREAK_RANGE, CYCLE_RANGE = (1, 180), (0, 60), (1, 12)
 
 
-class FocusDialog(tk.Toplevel):
+class FocusDialog(Dialog):
     """Pick focus/break minutes and repeat count, then start (or stop a running timer)."""
 
     def __init__(
@@ -20,17 +21,11 @@ class FocusDialog(tk.Toplevel):
         on_start: Callable[[int, int, int], None],
         on_stop: Callable[[], None],
     ) -> None:
-        super().__init__(master)
-        self.title("집중 타이머")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
+        super().__init__(master, "집중 타이머")
         self.on_start = on_start
         self.on_stop = on_stop
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=24, pady=20)
-        tk.Label(body, text="집중 타이머", font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+        body = self.body
         tk.Label(body, text="집중하는 동안 캐릭터가 옆에서 지켜봐요." if not running else "타이머가 돌아가는 중이에요.",
                  font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w", pady=(2, 12))
 
@@ -57,7 +52,6 @@ class FocusDialog(tk.Toplevel):
             button(actions, "지금 멈추기", self._stop, primary=False).pack(side="right", padx=6)
         else:
             button(actions, "취소", self.destroy, primary=False).pack(side="right", padx=6)
-        self.bind("<Escape>", lambda _event: self.destroy())
         self.bind("<Return>", lambda _event: self._start())
 
     def _row(self, parent: tk.Misc, label: str, value: str, unit: str) -> tk.Entry:

@@ -12,6 +12,6 @@ model: opus
 - 과제 안의 구현 방법은 스스로 정하되, 과제 범위를 넓히거나 원칙과 부딪히는 선택이 필요하면 멋대로 정하지 말고 보고에 선택지와 추천을 적는다.
 - 고칠 부분은 `docs/RULES.md`의 "다시 생기면 안 되는 버그"에 걸리는지 먼저 본다.
 - 버그 추적은 먼저 재현하고, 원인을 확인한 뒤 고친다. 추측만으로 고치지 않는다.
-- 끝나면 확인한다: `python -W error::ResourceWarning -m unittest discover -s tests 2>&1 | tail -3`, `python -m pyflakes src tests tools`. 새 동작에는 테스트를 넣는다. UI 파일을 건드렸으면 그 모듈을 import만이라도 해 본다.
+- 끝나면 확인한다: `python -W error::ResourceWarning -m unittest discover -s tests 2>&1 | tail -3`, `python -m ruff check src tests tools`. 새 동작에는 테스트를 넣는다. UI 파일을 건드렸으면 그 모듈을 import만이라도 해 본다.
 - `git commit`, `git push`, CLAUDE.md·HISTORY.md·docs/ 수정은 하지 않는다.
 - 보고는 25줄 이내, 한국어로: 바꾼 파일과 이유 한 줄씩, 원인(버그일 때), 테스트 결과, 확신이 없는 부분이나 메인이 정해야 할 것.

@@ -288,8 +288,7 @@ class VoiceStreamingTest(unittest.TestCase):
         class Client:
             def chat_stream(self, _model, messages, options=None, tools=None):
                 seen.append(options)
-                for ch in "[happy] 좋아 <ja>よし。いこう！</ja>":
-                    yield ch
+                yield from "[happy] 좋아 <ja>よし。いこう！</ja>"
 
         voices: list[str] = []
 

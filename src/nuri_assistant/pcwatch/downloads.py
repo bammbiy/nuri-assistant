@@ -19,7 +19,7 @@ def count_waiting(folder: Path, extensions: tuple[str, ...], named: re.Pattern |
     count = 0
     for path in entries:
         name = path.name
-        if name.startswith(".") or name.startswith("~$"):
+        if name.startswith((".", "~$")):
             continue
         suffix = path.suffix.lower()
         if suffix in TEMP_SUFFIXES or suffix not in wanted:

@@ -3,14 +3,15 @@ from __future__ import annotations
 import tkinter as tk
 from datetime import datetime
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from ...classic.core import (
     DEFAULT_EXTENSIONS, RULE_TOKENS, RenameError, RenameInput, build_file_name, normalize_media, rule_from_korean,
     rule_to_korean, rule_uses_media, validate_rule,
 )
 from ...companion import CompanionSettings
-from ..theme import ACCENT_DARK, BG, DANGER, FONT, SOFT, SOFT_HOVER, SUBTLE, TEXT, TODAY, button, entry
+from ..theme import ACCENT_DARK, BG, DANGER, FONT, SOFT, SOFT_HOVER, SUBTLE, TEXT, TODAY, button, checkbox, entry
+from .dialog import Dialog
 
 PRESETS = ("{날짜}_{매체}_{페이지}", "{매체}-{날짜}-{페이지}", "{날짜}-{매체}-p{페이지}", "{연도}-{월}-{일}_{페이지}")
 EXAMPLE_MEDIA = "ja00"
@@ -23,20 +24,14 @@ def parse_extensions(text: str) -> list[str]:
     return list(dict.fromkeys("." + word.lower().lstrip(".") for word in words if word.strip(".")))
 
 
-class RenameSettingsWindow(tk.Toplevel):
+class RenameSettingsWindow(Dialog):
     """Name rule, default media code, file types and skip-done option for renaming files from chat."""
 
     def __init__(self, master: tk.Misc, settings: CompanionSettings, on_save: Callable[..., None]) -> None:
-        super().__init__(master)
-        self.title("파일 정리 설정")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
+        super().__init__(master, "파일 정리 설정")
         self.on_save = on_save
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=24, pady=20)
-        tk.Label(body, text="파일 정리 설정", font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+        body = self.body
         tk.Label(body, text="비서에게 \"다운로드 폴더 이름 정리해줘\"라고 할 때 쓰는 규칙이에요.",
                  font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w", pady=(2, 12))
 
@@ -63,15 +58,13 @@ class RenameSettingsWindow(tk.Toplevel):
         self.extensions.pack(fill="x", ipady=5)
 
         self.skip_named = tk.BooleanVar(value=settings.rename_skip_named)
-        tk.Checkbutton(body, text="이미 이 형식으로 된 파일은 그대로 두고, 번호는 그 뒤부터 이어 붙이기",
-                       variable=self.skip_named, font=(FONT, 10), bg=BG, fg=TEXT, activebackground=BG,
-                       selectcolor="#ffffff", highlightthickness=0, bd=0, anchor="w").pack(fill="x", pady=(14, 0))
+        checkbox(body, "이미 이 형식으로 된 파일은 그대로 두고, 번호는 그 뒤부터 이어 붙이기",
+                 self.skip_named).pack(fill="x", pady=(14, 0))
 
         self.downloads = tk.BooleanVar(value=settings.downloads_watch)
         row = tk.Frame(body, bg=BG)
         row.pack(fill="x", pady=(6, 0))
-        tk.Checkbutton(row, text="다운로드 폴더에 정리 안 된 파일이", variable=self.downloads, font=(FONT, 10), bg=BG, fg=TEXT,
-                       activebackground=BG, selectcolor="#ffffff", highlightthickness=0, bd=0).pack(side="left")
+        checkbox(row, "다운로드 폴더에 정리 안 된 파일이", self.downloads).pack(side="left")
         self.threshold = entry(row, width=4)
         self.threshold.insert(0, str(settings.downloads_threshold))
         self.threshold.pack(side="left", padx=4, ipady=3)
@@ -85,7 +78,6 @@ class RenameSettingsWindow(tk.Toplevel):
         button(actions, "저장", self._save).pack(side="right")
         button(actions, "취소", self.destroy, primary=False).pack(side="right", padx=6)
         button(actions, "기본값", self._reset, primary=False).pack(side="left")
-        self.bind("<Escape>", lambda _event: self.destroy())
         self._update_example()
 
     # ----- building blocks ------------------------------------------------------------

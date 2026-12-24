@@ -31,9 +31,8 @@ class PresenceTracker:
     def update(self, now: datetime, idle_seconds: float,
                quiet: bool = False) -> list[tuple[str, int]]:
         events: list[tuple[str, int]] = []
-        if self.away_minutes > 0 and idle_seconds >= self.away_minutes * 60:
-            if self._away_start is None:
-                self._away_start = now - _seconds(idle_seconds)
+        if self._away_start is None and 0 < self.away_minutes * 60 <= idle_seconds:
+            self._away_start = now - _seconds(idle_seconds)
         if self.rest_minutes > 0 and idle_seconds >= self.rest_minutes * 60:
             self._streak_start = None
             self._last_break = None

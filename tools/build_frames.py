@@ -294,10 +294,13 @@ def edit(img, box, draw_fn, soft_mask=False, feather=1.2):
         mask = Image.new("L", region.size, 0)
         ImageDraw.Draw(mask).ellipse([1, 1, region.width - 2, region.height - 2], fill=255)
         region.putalpha(Image.composite(region.getchannel("A"), Image.new("L", region.size, 0), mask.filter(ImageFilter.GaussianBlur(feather))))
-    out = img.copy(); out.alpha_composite(region, (x0, y0)); return out
+    out = img.copy()
+    out.alpha_composite(region, (x0, y0))
+    return out
 
 def talk(img, center, size):
-    cx, cy = center; w, h = size
+    cx, cy = center
+    w, h = size
     def fn(d, p):
         d.ellipse([*p(cx - w / 2, cy - h / 2), *p(cx + w / 2, cy + h / 2)], fill=(150, 62, 78, 255),
                   outline=(90, 40, 50, 255), width=int(0.9 * SS))
@@ -455,7 +458,10 @@ def build(name, out):
     sheet = Image.open(folder / base["sheet"]).convert("RGB")
     ox, oy = base["crop"][:2]
     rgb = sheet.crop(base["crop"])
-    shift = lambda p: (p[0] - ox, p[1] - oy)
+
+    def shift(p):
+        return p[0] - ox, p[1] - oy
+
     mid = shift(base["mid"])
     k = config["eye_px"] / base["dist"]
     neutral = place(remove(rgb, session=session).convert("RGBA"), mid, k)

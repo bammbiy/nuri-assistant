@@ -1,21 +1,19 @@
 from __future__ import annotations
 
-import queue
-import threading
 import tkinter as tk
 import webbrowser
-from typing import Callable, Iterator
+from collections.abc import Callable, Iterator
 
 from ...companion import Step, ready
 from ..theme import BG, DANGER, FONT, SUBTLE, TEXT, TODAY, button
+from .dialog import Dialog
 
 
-POLL_MS = 150
 DOWNLOAD_URL = "https://ollama.com/download"
 GRAY = SUBTLE
 
 
-class SetupCheckWindow(tk.Toplevel):
+class SetupCheckWindow(Dialog):
     """Step-by-step readiness list (Ollama, model, voice) with a button that downloads the model."""
 
     def __init__(
@@ -25,22 +23,15 @@ class SetupCheckWindow(tk.Toplevel):
         pull: Callable[[], Iterator[tuple[str, int | None]]],
         model: str,
     ) -> None:
-        super().__init__(master)
-        self.title("준비 확인")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
+        super().__init__(master, "준비 확인")
         self._run_check, self._pull, self.model = run_check, pull, model
-        self._results: queue.Queue = queue.Queue()
         self._steps: list[Step] | None = None
         self._checking = False
         self._pulling = False
         self._progress = ""
         self._error = ""
 
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=24, pady=20)
-        tk.Label(body, text="준비 확인", font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+        body = self.body
         tk.Label(body, text="대화에 필요한 것들이 준비됐는지 살펴봐요.", font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w", pady=(2, 14))
         self.list_frame = tk.Frame(body, bg=BG, width=380, height=170)
         self.list_frame.pack(fill="x")
@@ -49,26 +40,26 @@ class SetupCheckWindow(tk.Toplevel):
         self.status.pack(fill="x", pady=(10, 0))
         self.actions = tk.Frame(body, bg=BG)
         self.actions.pack(fill="x", pady=(8, 0))
-        self.bind("<Escape>", lambda _event: self.destroy())
 
         self._render()
         self.recheck()
-        self.after(POLL_MS, self._poll)
 
-    # ----- worker threads (-> queue -> Tk) ----------------------------------------------
+    # ----- checking and downloading (both off the Tk thread) ----------------------------
 
     def recheck(self) -> None:
         if self._checking:
             return
         self._checking = True
-        threading.Thread(target=self._check_worker, daemon=True).start()
+        self.run_in_background(self._run_check, self._checked, self._check_failed)
         self._render()
 
-    def _check_worker(self) -> None:
-        try:
-            self._results.put(("steps", self._run_check()))
-        except Exception as exc:  # noqa: BLE001 - shown in the window
-            self._results.put(("check_error", str(exc)))
+    def _checked(self, steps: list[Step]) -> None:
+        self._steps, self._checking = steps, False
+        self._render()
+
+    def _check_failed(self, exc: Exception) -> None:
+        self._steps, self._checking, self._error = None, False, str(exc)
+        self._render()
 
     def _start_pull(self) -> None:
         if self._pulling:
@@ -76,55 +67,25 @@ class SetupCheckWindow(tk.Toplevel):
         self._pulling = True
         self._error = ""
         self._progress = "받는 중…"
-        threading.Thread(target=self._pull_worker, daemon=True).start()
+        self.run_in_background(self._pull_model, self._pulled, self._pull_failed)
         self._render()
 
-    def _pull_worker(self) -> None:
-        try:
-            for status, percent in self._pull():
-                self._results.put(("progress", f"받는 중… {percent}%" if percent is not None else status))
-            self._results.put(("pull_done", None))
-        except Exception as exc:  # noqa: BLE001 - shown in the window
-            self._results.put(("pull_failed", str(exc)))
+    def _pull_model(self) -> None:
+        for status, percent in self._pull():
+            self.call_soon(self._show_progress, f"받는 중… {percent}%" if percent is not None else status)
 
-    # ----- polling ----------------------------------------------------------------------
+    def _show_progress(self, text: str) -> None:
+        self._progress = text  # for the next full redraw; the label alone is enough for each step
+        self.status.configure(text=text)
 
-    def _poll(self) -> None:
-        try:
-            if not self.winfo_exists():
-                return
-            self._drain()
-        except tk.TclError:
-            return
-        finally:
-            try:
-                if self.winfo_exists():
-                    self.after(POLL_MS, self._poll)
-            except tk.TclError:
-                pass
+    def _pulled(self, _result: None) -> None:
+        self._pulling = False
+        self._checking = False
+        self.recheck()
 
-    def _drain(self) -> None:
-        changed = False
-        while True:
-            try:
-                kind, value = self._results.get_nowait()
-            except queue.Empty:
-                break
-            changed = True
-            if kind == "steps":
-                self._steps, self._checking = value, False
-            elif kind == "check_error":
-                self._steps, self._checking, self._error = None, False, value
-            elif kind == "progress":
-                self._progress = value
-            elif kind == "pull_done":
-                self._pulling = False
-                self._checking = False
-                self.recheck()
-            elif kind == "pull_failed":
-                self._pulling, self._error = False, value
-        if changed:
-            self._render()
+    def _pull_failed(self, exc: Exception) -> None:
+        self._pulling, self._error = False, str(exc)
+        self._render()
 
     # ----- drawing ----------------------------------------------------------------------
 

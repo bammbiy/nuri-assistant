@@ -102,7 +102,7 @@ def erase_mouth(bust, mid, dist):
     pixels = bust[..., :3].astype(np.float32)
     ground = cv2.medianBlur(bust[..., :3].copy(), 5)
     skin = np.median(ground[near & is_skin(ground)], 0)
-    odd = near & ((np.abs(pixels - skin).max(-1) > 34))
+    odd = near & (np.abs(pixels - skin).max(-1) > 34)
     # Blush and shade differ from the median too, but softly: keep only what has sharp edges.
     sharp = cv2.morphologyEx(pixels.mean(-1), cv2.MORPH_GRADIENT, np.ones((3, 3))) > 14
     labels, count = ndimage.label(ndimage.binary_dilation(odd & ndimage.binary_dilation(sharp, iterations=6), iterations=3))
@@ -115,7 +115,10 @@ def erase_mouth(bust, mid, dist):
         return bust.copy(), MOUTH
     cy, cx = (np.mean(v) for v in np.nonzero(mouth & (np.abs(x) < 0.3)))
     known = (is_skin(bust) & ~mouth & (y < 0.88)).astype(np.float32)
-    blur = lambda v: cv2.GaussianBlur(v, (0, 0), 0.09 * dist)
+
+    def blur(v):
+        return cv2.GaussianBlur(v, (0, 0), 0.09 * dist)
+
     fill = blur(pixels * known[..., None]) / np.maximum(blur(known), 1e-3)[..., None]
     cover = cv2.GaussianBlur(ndimage.binary_dilation(mouth, iterations=2).astype(np.float32), (0, 0), 1.5)[..., None]
     out = bust.copy()
@@ -193,7 +196,10 @@ def draw_mark(frame, name, anchor, dist, age, left):
     zoom, half = 4, int(0.75 * dist)
     canvas = Image.new("RGBA", (2 * half * zoom,) * 2, (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
-    spot = lambda x, y: ((half + x * size) * zoom, (half + y * size) * zoom)
+
+    def spot(x, y):
+        return (half + x * size) * zoom, (half + y * size) * zoom
+
     shapes = []
     painter(lambda points, width, color: shapes.append(("line", points, width, color)),
             lambda x, y, r, color: shapes.append(("disc", (x, y), r, color)), age)

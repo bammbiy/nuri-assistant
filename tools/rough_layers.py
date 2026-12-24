@@ -130,7 +130,10 @@ def close_eyes(image, eyes, skin, lid=LID, temples=None):
     start = int(min(eye[2] for eye in eyes)) - 80
     if start > 0:  # work on the rows around the eyes only: the rest does not change
         stop = min(image.height, int(max(eye[3] for eye in eyes)) + 80)
-        shift = lambda points: [(x, y - start) for x, y in points]
+
+        def shift(points):
+            return [(x, y - start) for x, y in points]
+
         band = close_eyes(image.crop((0, start, image.width, stop)),
                           [(x0, x1, y0 - start, y1 - start) for x0, x1, y0, y1 in eyes], skin, lid,
                           temples and [shift(side) for side in temples])

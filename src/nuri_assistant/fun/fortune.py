@@ -45,7 +45,7 @@ class Fortune:
 
 
 def today_fortune(day: date, persona_id: str) -> Fortune:
-    digest = hashlib.sha256(f"{day.isoformat()}:{persona_id}".encode("utf-8")).digest()
+    digest = hashlib.sha256(f"{day.isoformat()}:{persona_id}".encode()).digest()
     rng = random.Random(int.from_bytes(digest[:8], "big"))
     stars = rng.randint(1, 5)
     return Fortune(stars, rng.choice(COLORS), rng.choice(ITEMS), rng.choice(ADVICES[stars]))

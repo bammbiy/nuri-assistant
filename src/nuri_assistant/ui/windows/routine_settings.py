@@ -1,18 +1,16 @@
 from __future__ import annotations
 
-import queue
 import sys
-import threading
 import tkinter as tk
-from typing import Callable
+from collections.abc import Callable
 
 from ...companion import CompanionSettings
 from ...fun import parse_birthday
 from ...routine import parse_clock
-from ...weather import WeatherError, geocode
-from ..theme import BG, DANGER, FONT, SUBTLE, TEXT, button, entry
+from ...weather import geocode
+from ..theme import BG, DANGER, FONT, SUBTLE, TEXT, button, checkbox, entry
+from .dialog import Dialog
 
-POLL_MS = 100
 MAX_BODY_HEIGHT = 580
 CHATTER_CHOICES = ("많이", "보통", "조금", "끄기")
 NOTIFY_CHOICES = (
@@ -24,30 +22,15 @@ NOTIFY_CHOICES = (
 )
 
 
-class RoutineSettingsWindow(tk.Toplevel):
+class RoutineSettingsWindow(Dialog):
     """Morning briefing time and weather city, evening wrap-up time, and away / break / water reminders."""
 
     def __init__(self, master: tk.Misc, settings: CompanionSettings, on_save: Callable[..., None]) -> None:
-        super().__init__(master)
-        self.title("생활 알림 설정")
-        self.configure(bg=BG)
-        self.resizable(False, False)
-        self.attributes("-topmost", True)
+        super().__init__(master, "생활 알림 설정")
         self.settings = settings
         self.on_save = on_save
-        self._results: queue.Queue = queue.Queue()
 
-        # Scrollable middle so the window fits small screens; buttons stay pinned below.
-        outer = tk.Frame(self, bg=BG)
-        outer.pack(side="bottom", fill="x", padx=24, pady=(0, 16))
-        self._canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
-        self._canvas.pack(side="left", fill="both", expand=True)
-        self._bar = tk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
-        self._canvas.configure(yscrollcommand=self._bar.set)
-        body = tk.Frame(self._canvas, bg=BG)
-        self._canvas.create_window((24, 20), window=body, anchor="nw")
-        body.bind("<Configure>", self._fit_body)
-        tk.Label(body, text="생활 알림 설정", font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+        body = self.body
         tk.Label(body, text="비서가 먼저 말을 거는 때를 정해요. 시각은 08:30처럼 적어요.",
                  font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w", pady=(2, 6))
 
@@ -73,14 +56,11 @@ class RoutineSettingsWindow(tk.Toplevel):
         for key, text in NOTIFY_CHOICES:
             var = tk.BooleanVar(value=bool(getattr(settings, key)))
             self.notify_vars[key] = var
-            tk.Checkbutton(body, text=text, variable=var, font=(FONT, 10), bg=BG, fg=TEXT, activebackground=BG,
-                           selectcolor="#ffffff", highlightthickness=0, bd=0, anchor="w").pack(fill="x")
+            checkbox(body, text, var).pack(fill="x")
 
         self._section(body, "자리 비움·건강")
         self.presence = tk.BooleanVar(value=settings.presence_enabled)
-        tk.Checkbutton(body, text="자리 비움과 오래 앉아 있는 것을 알아채기", variable=self.presence, font=(FONT, 10),
-                       bg=BG, fg=TEXT, activebackground=BG, selectcolor="#ffffff", highlightthickness=0, bd=0,
-                       anchor="w").pack(fill="x")
+        checkbox(body, "자리 비움과 오래 앉아 있는 것을 알아채기", self.presence).pack(fill="x")
         note = "키보드·마우스를 마지막으로 쓴 시각만 봐요. 무엇을 입력했는지는 읽지 않아요."
         if sys.platform != "win32":
             note += " (Windows에서만 동작)"
@@ -93,26 +73,35 @@ class RoutineSettingsWindow(tk.Toplevel):
 
         self._section(body, "복사한 글 도우미")
         self.clipboard = tk.BooleanVar(value=settings.clipboard_watch)
-        tk.Checkbutton(body, text="날짜가 든 글·쇼핑 링크를 복사하면 일정·가격 알림을 제안하기", variable=self.clipboard,
-                       font=(FONT, 10), bg=BG, fg=TEXT, activebackground=BG, selectcolor="#ffffff",
-                       highlightthickness=0, bd=0, anchor="w").pack(fill="x")
+        checkbox(body, "날짜가 든 글·쇼핑 링크를 복사하면 일정·가격 알림을 제안하기", self.clipboard).pack(fill="x")
         tk.Label(body, text="복사한 글은 저장하지 않고, 확인 카드를 눌러야 등록돼요. 긴 글·비밀번호 같은 글은 보지 않아요.",
                  font=(FONT, 9), bg=BG, fg=SUBTLE).pack(anchor="w")
 
-        self.notice = tk.Label(outer, text="", font=(FONT, 9), bg=BG, fg=DANGER, anchor="w", justify="left")
+        self.notice = tk.Label(self._footer, text="", font=(FONT, 9), bg=BG, fg=DANGER, anchor="w", justify="left")
         self.notice.pack(fill="x", pady=(6, 0))
-        actions = tk.Frame(outer, bg=BG)
+        actions = tk.Frame(self._footer, bg=BG)
         actions.pack(fill="x", pady=(6, 0))
         self.save_button = button(actions, "저장", self._save)
         self.save_button.pack(side="right")
         button(actions, "취소", self.destroy, primary=False).pack(side="right", padx=6)
-        self.bind("<Escape>", lambda _event: self.destroy())
         self._bind_wheel(self._canvas)
         self._bind_wheel(body)
 
+    def _make_body(self) -> tk.Frame:
+        # Scrollable middle so the window fits small screens; buttons stay pinned below.
+        self._footer = tk.Frame(self, bg=BG)
+        self._footer.pack(side="bottom", fill="x", padx=24, pady=(0, 16))
+        self._canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
+        self._canvas.pack(side="left", fill="both", expand=True)
+        self._bar = tk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
+        self._canvas.configure(yscrollcommand=self._bar.set)
+        body = tk.Frame(self._canvas, bg=BG)
+        self._canvas.create_window((24, 20), window=body, anchor="nw")
+        body.bind("<Configure>", self._fit_body)
+        return body
+
     def _fit_body(self, _event: object = None) -> None:
-        body = self._canvas.winfo_children()[0]
-        width, height = body.winfo_reqwidth() + 48, body.winfo_reqheight() + 40
+        width, height = self.body.winfo_reqwidth() + 48, self.body.winfo_reqheight() + 40
         shown = min(height, MAX_BODY_HEIGHT)
         self._canvas.configure(width=width, height=shown, scrollregion=(0, 0, width, height))
         if height > shown:
@@ -129,8 +118,7 @@ class RoutineSettingsWindow(tk.Toplevel):
             self._bind_wheel(child)
 
     def _scroll(self, step: int) -> None:
-        body = self._canvas.winfo_children()[0]
-        if body.winfo_reqheight() + 40 > self._canvas.winfo_height():
+        if self.body.winfo_reqheight() + 40 > self._canvas.winfo_height():
             self._canvas.yview_scroll(step, "units")
 
     def _section(self, parent: tk.Misc, title: str) -> None:
@@ -194,34 +182,18 @@ class RoutineSettingsWindow(tk.Toplevel):
             return
         city = self.city.get().strip()
         if not city:
-            self._finish(changes | dict(weather_city="", weather_lat=None, weather_lon=None))
+            self._finish_save(changes | dict(weather_city="", weather_lat=None, weather_lon=None))
         elif city == self.settings.weather_city and self.settings.weather_lat is not None:
-            self._finish(changes)
+            self._finish_save(changes)
         else:
-            # Finding the city is a network call: run it off the Tk thread and poll for the answer.
             self.notice.configure(text=f"'{city}' 위치를 찾는 중…", fg=SUBTLE)
-            threading.Thread(target=self._find_city, args=(city,), daemon=True).start()
-            self.after(POLL_MS, lambda: self._wait_city(changes))
+            self.run_in_background(
+                lambda: geocode(city),
+                lambda place: self._finish_save(changes | dict(
+                    weather_city=place.name, weather_lat=place.latitude, weather_lon=place.longitude)),
+                lambda exc: self.notice.configure(text=str(exc), fg=DANGER),
+            )
 
-    def _find_city(self, city: str) -> None:
-        try:
-            self._results.put(geocode(city))
-        except WeatherError as exc:
-            self._results.put(exc)
-
-    def _wait_city(self, changes: dict) -> None:
-        if not self.winfo_exists():
-            return
-        try:
-            result = self._results.get_nowait()
-        except queue.Empty:
-            self.after(POLL_MS, lambda: self._wait_city(changes))
-            return
-        if isinstance(result, WeatherError):
-            self.notice.configure(text=str(result), fg=DANGER)
-            return
-        self._finish(changes | dict(weather_city=result.name, weather_lat=result.latitude, weather_lon=result.longitude))
-
-    def _finish(self, changes: dict) -> None:
+    def _finish_save(self, changes: dict) -> None:
         self.on_save(**changes)
         self.destroy()

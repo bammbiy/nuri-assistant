@@ -25,12 +25,27 @@ classifiers = [
 
 [project.optional-dependencies]
 images = ["pillow"]  # moving characters and smoother scaling; the app works without it
-dev = ["pyflakes"]
+dev = ["ruff"]
 # Frame-building dependencies live in tools/requirements-frames.txt (not part of the app).
 
 [project.gui-scripts]
 # gui-scripts: a pythonw launcher on Windows, so no console window stays open behind the character.
 nuri-assistant = "nuri_assistant.app:main"
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+
+[tool.ruff.lint]
+# Real mistakes and dead weight, not layout: E501 and import sorting stay off (see .editorconfig).
+select = ["E4", "E7", "E9", "F", "B", "BLE", "C4", "PIE", "SIM", "UP"]
+ignore = [
+    "B905",    # zip(strict=) says nothing useful for the short fixed tuples here
+    "C408",    # dict(a=1) reads better in the motion and coordinate tables
+    "SIM105",  # try/except/pass is as clear as contextlib.suppress
+    "SIM108",  # a ternary is not always easier to read
+    "SIM117",  # nested with blocks keep long lines short
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

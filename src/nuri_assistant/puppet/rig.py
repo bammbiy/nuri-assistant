@@ -38,7 +38,7 @@ def lines(length: int, cell: int) -> list[int]:
 class Layer:
     """A picture and the mesh cells of the frame it can ever show up in."""
 
-    def __init__(self, picture: Image.Image, tag: str, rig: "Rig") -> None:
+    def __init__(self, picture: Image.Image, tag: str, rig: Rig) -> None:
         self.picture = picture
         self.rig = rig
         xs, ys = lines(SIZE[0], CELL), lines(SIZE[1] - CUT, CELL)

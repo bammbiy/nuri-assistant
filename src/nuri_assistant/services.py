@@ -6,7 +6,7 @@ MascotApp owns one Services; keeping the wiring here lets it be built (and teste
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Callable
+from collections.abc import Callable
 
 from .classic.storage import HistoryStore
 from .classic.tools import FileTools, RenameOptions
