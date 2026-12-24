@@ -1,13 +1,7 @@
-import sys
 import unittest
-from pathlib import Path
 from unittest import mock
 
-TOOLS = str(Path(__file__).resolve().parents[1] / "tools")
-sys.path.insert(0, TOOLS)
-import motion  # noqa: E402
-
-sys.path.remove(TOOLS)
+from src.nuri_assistant.puppet import motion
 
 
 def biggest_gap(one, other):

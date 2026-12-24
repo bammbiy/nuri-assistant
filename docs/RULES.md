@@ -25,6 +25,8 @@ src/nuri_assistant/
 ├── weather/     forecast(Open-Meteo 도시 좌표·오늘 예보, 키 없음), advice(우산·옷차림 문장, 코드가 결정)
 ├── pricewatch/  sources(네이버 쇼핑 검색 API, 상품 페이지 JSON-LD/메타), store, checker(알림 규칙), tools
 ├── voice/       voicevox(VOICEVOX 호환 HTTP), speaker(번역→합성→재생 스레드, 최신 대사 우선, stream()으로 문장마다 이어 말하기), player
+├── puppet/      움직이는 2.5D 캐릭터: motion(동작 표 → 용수철 → 머리카락 진자. 새 동작은 MOTIONS에, 쉬는 자세·기본 표정으로 시작·끝나게), actor(실시간 연기: 다음 동작 고르기·표정·말하기),
+│                lipsync(VOICEVOX audio_query 또는 한국어 글 → 입 모양), bend(자세마다 어디가 얼마나 휘는지, 도구와 공용), rig·mouth(그리기, 이 둘만 Pillow 필요)
 ├── classic/     기존 파일 이름 정리 도구와 구매 비서 (--classic, 메뉴 "파일 정리 도구"·"파일/구매 비서")
 │                tools(대화 도구 rename_files·undo_rename, 확인 카드로 실행), core(스캔·이름 규칙·미리보기·실행·되돌리기), metadata(파일 이름에서 날짜·매체·면 추정),
 │                storage(history.sqlite3 이력, profiles.json 작업 프로필), commands(한국어 요청 → 이름 변경 계획),
@@ -57,10 +59,10 @@ tests/           test_<영역>.py (ui_smoke: 앱을 띄워 메뉴의 창을 모�
 assets/characters/<id>/        상반신 프레임 405×344 + 원본 시트 2장 (reference_sheet, reference_expressions)
 assets/characters/<id>/full/   전신 프레임 405×480
 tools/build_frames.py          원본 시트 → 정렬된 프레임 (캐릭터별 좌표는 CHARACTERS 설정, 의존성은 tools/requirements-frames.txt)
-tools/rough_layers.py          시험용: 캐릭터 시트 → 뒷머리/나머지 2장 레이어(어깨 윤곽 좌표는 OUTLINES)와 표정별 그림(감은 눈·입 지운 것 포함), puppet.json. puppet.py에 넣음
+tools/rough_layers.py          캐릭터 시트 → 뒷머리/나머지 2장 레이어(어깨 윤곽 좌표는 OUTLINES)와 표정별 그림(감은 눈·입 지운 것 포함), puppet.json. puppet.py에 넣음
 tools/faces.py                 시험용: 표정 시트의 얼굴을 상반신에 얹기, 입 지우기, 입 모양 그리기(폭·높이·입꼬리), 만화 기호(💢 등)
-tools/puppet.py                시험용: 레이어 PSD(See-through)나 PNG 레이어 폴더 → 2.5D 프레임·미리보기(`--motion 이름… 또는 all`, 이름은 motion.MOTIONS, 30fps). 그림을 구부리는 일만 함 (앱 연결 전)
-tools/motion.py                시험용: 2.5D 동작 데이터와 계산(자세 표 → 용수철 → 머리카락 진자). 표준 라이브러리만 씀. 새 동작은 MOTIONS에 추가하고 쉬는 자세·기본 표정으로 시작·끝나게. 표정은 눈을 감은 사이에 바꿈. 대사는 모음 줄(`"o n i i a ~"`, `.`은 쉼, `~`은 늘임, `A`는 하품). 반쯤 감은 눈은 자세의 `droop`, 눈썹은 `brow`(tests/test_motion.py가 확인)
+tools/puppet.py                2.5D 미리보기 도구(느리지만 원본 크기): PSD(See-through)나 PNG 레이어 폴더 → 프레임·webp(`--motion 이름… 또는 all`). 휘는 계산은 앱의 puppet/bend.py를 같이 씀
+tools/build_puppets.py         캐릭터 시트 → 앱이 쓰는 레이어 조각 `assets/characters/<id>/puppet/`(캐릭터당 약 1.2MB)와 기호 `assets/marks/`. 원본 시트나 faces.py·rough_layers.py를 고치면 다시 돌림. 조각을 손으로 고치지 않음
 tools/key_alpha.py             프레임 알파를 0/255로 (Windows 투명 창의 검은 테두리 방지, 여러 번 돌려도 같음)
 research_notes/                웹 조사 작업 메모 (git 제외), reports/ 조사 보고서
 .claude/agents/                서브 에이전트: searcher·helper(Haiku), worker·reviewer(Sonnet), expert(Opus). 분담은 CLAUDE.md
@@ -135,6 +137,10 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 - 창 위치(`screen.py`, Tk 없음, `tests/test_screen.py`): 처음엔 주 모니터 **작업 영역**(작업 표시줄 제외, Windows `SPI_GETWORKAREA`)의 오른쪽 아래, 가장자리에서 16px. 사용자가 끌어다 놓은 위치는 저장하고, 다음 실행 때 **모든 모니터를 합친 영역**(가상 화면) 안에 80px 이상 보이면 그대로 둡니다(두 번째 모니터 유지). 화면 밖이면(모니터를 뺐을 때 등) 다시 오른쪽 아래로.
 - 항상 위: `-topmost`에 더해 3초마다(`KEEP_ON_TOP_MS`) 다시 걸고 화면 밖으로 사라졌는지 확인합니다(Windows는 전체 화면 앱·다른 항상 위 창 뒤에 맨 위가 풀림). 우리 창(일정·설정 등)이 열려 있거나 끌고 있을 때는 건너뜁니다.
 - 채팅창은 캐릭터에 마우스를 올렸을 때만 보이고, 마우스만으로는 입력 포커스를 가져오지 않습니다.
+- 움직이는 그림(2.5D, `puppet_mixin.py`): 상반신에서만 `puppet/`이 매 프레임 그립니다. Pillow가 없거나, 메뉴 "움직이는 그림"을 껐거나(`animated`), 가벼운 모드·전신 보기·개인 그림(`puppet/rig.json`이 없는)이면 `_actor`가 None이고 정지 프레임을 씁니다. 두 방식 모두 되게 고칩니다.
+- 2.5D 속도: 대기 20fps, 움직이거나 말할 때 30fps. 그리는 시간이 전체의 40%(`PUPPET_SHARE`)를 넘으면 스스로 프레임을 줄이고, 숨겨졌거나 전체 화면 앱 뒤거나 3분 넘게 자리를 비우면 멈춥니다.
+- 2.5D 동작 연결: 표정이 바뀌면 같은 이름의 동작(`_act_mood`), 인사 = 꾸벅, 카드가 뜨면 갸웃, 승인·거절 = 끄덕, 할 일 완료·친밀도 상승 = 통통, 연타 = 화남이나 도리도리, 대기 사이에 두리번·콧노래·하품. 새 연결은 `act("이름")` 한 줄. 표정은 눈을 감은 사이에 바꿉니다.
+- 2.5D 입 모양: 음성이 켜져 있으면 `on_mouth`로 온 VOICEVOX의 모음 길이를 따르고, 꺼져 있으면 말풍선의 한글 모음을 따라 최대 5초 움직입니다.
 - 프레임은 1:1로 보여 줍니다(상반신 405×344, 전신 405×480, 창 폭 `WIDTH = 415`). 실행 중 리샘플링은 화질을 떨어뜨리니 크기를 바꾸려면 `tools/build_frames.py`의 `W, H`/`FULL_W, FULL_H`와 `WIDTH`를 같이 바꿉니다.
 - 전신 모드(`display_mode = "full"`)는 캔버스가 `FULL_EXTRA`(150px) 커지고 창이 위로 늘어납니다. 레이아웃 좌표는 `self.char_bottom`, `self.extra`를 씁니다. 전신 그림이 없는 캐릭터는 상반신으로 나옵니다.
 - Windows 투명 키 색 `#010203`은 캐릭터 창 배경 외에는 쓰지 않습니다. 캐릭터 창 배경은 Windows에서 이 색이 뚫려 **배경 없이 캐릭터만** 보입니다(컨테이너 스크린샷의 연보라 사각형은 리눅스에 투명 기능이 없어 보이는 `FALLBACK_BG`일 뿐).

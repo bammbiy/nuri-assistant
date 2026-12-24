@@ -174,7 +174,7 @@ class VoiceTest(unittest.TestCase):
 
         client = VoicevoxClient(opener=opener)
 
-        self.assertEqual(client.synthesize("こんにちは", 8), b"RIFFwav")
+        self.assertEqual(client.synthesize("こんにちは", 8), (b"RIFFwav", []))
         self.assertIn("/audio_query?text=%E3%81%93", calls[0][1])
         self.assertEqual(json.loads(calls[1][2])["speedScale"], 1.05)
         self.assertEqual(client.voices()[0].label, "春日部つむぎ (ノーマル)")
@@ -187,20 +187,21 @@ class VoiceTest(unittest.TestCase):
             VoicevoxClient(opener=opener).voices()
 
     def test_speaker_translates_korean_and_plays(self) -> None:
-        played, events = [], []
+        played, events, mouths = [], [], []
 
         class Client:
             def synthesize(self, text, voice_id):
-                return f"{voice_id}:{text}".encode()
+                return f"{voice_id}:{text}".encode(), [(0.0, 0.1, "a")]
 
         speaker = VoiceSpeaker(lambda: Client(), translate=lambda ko: "日本語:" + ko,
                                on_start=lambda: events.append("start"), on_end=lambda: events.append("end"),
-                               player=lambda audio: played.append(audio) or True)
+                               player=lambda audio: played.append(audio) or True, on_mouth=mouths.append)
         speaker.speak(8, korean="안녕").join(2)
         speaker.speak(6, japanese="ふん！").join(2)
 
         self.assertEqual(played, ["8:日本語:안녕".encode(), "6:ふん！".encode()])
         self.assertEqual(events, ["start", "end", "start", "end"])
+        self.assertEqual(mouths, [[(0.0, 0.1, "a")]] * 2)
 
     def test_newer_line_cancels_older_one(self) -> None:
         played = []
@@ -212,7 +213,7 @@ class VoiceTest(unittest.TestCase):
 
         class Client:
             def synthesize(self, text, voice_id):
-                return text.encode()
+                return text.encode(), [(0.0, 0.1, text)]
 
         speaker = VoiceSpeaker(lambda: Client(), translate=slow_translate, player=lambda audio: played.append(audio) or True)
         old = speaker.speak(8, korean="옛날")
@@ -310,7 +311,7 @@ class VoiceStreamingTest(unittest.TestCase):
             def synthesize(self, text, voice_id):
                 if text == fail_on:
                     raise VoiceError("boom")
-                return text.encode()
+                return text.encode(), [(0.0, 0.1, text)]
 
         return VoiceSpeaker(lambda: Client(), translate=lambda ko: ko,
                             on_start=lambda: events is not None and events.append("start"),

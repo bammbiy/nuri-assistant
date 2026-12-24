@@ -6,6 +6,7 @@ Mixed into ``MascotApp``; relies on its ``speaker``, ``companion``, settings and
 from __future__ import annotations
 
 import random
+import time
 
 from ...voice import VoiceSpeaker, VoicevoxClient
 from ..windows.voice_settings import VoiceSettingsWindow
@@ -19,7 +20,10 @@ class VoiceMixin:
     def talk(self, text: str, expression: str | None = None) -> None:
         """Say a line in the bubble and, when voice is on, out loud."""
 
+        repeated = expression == self.expression
         self.say(text, expression)
+        if repeated and expression:
+            self._act_mood(expression)  # a new line in the same mood is acted out again
         self.speak(text)
 
     def speak(self, text: str, japanese: str = "") -> None:
@@ -42,6 +46,7 @@ class VoiceMixin:
                 client=lambda: VoicevoxClient(url), translate=self._to_japanese,
                 on_start=lambda: self.events.put(("voice", True)), on_end=lambda: self.events.put(("voice", False)),
                 on_error=lambda message: self.events.put(("notice", message, "sad")),
+                on_mouth=lambda mouth: self.events.put(("mouth", time.monotonic(), mouth)),
             )
             line = random.choice(self.persona.greetings)
             self.say(line, "happy")

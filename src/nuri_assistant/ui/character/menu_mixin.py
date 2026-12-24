@@ -114,6 +114,21 @@ class MenuMixin:
         self.expression = "neutral"
         self._render_character()
         self.talk(random.choice(self.persona.greetings), "happy")
+        self.act("bow")
+
+    def toggle_animated(self) -> None:
+        on = bool(self.animated_var.get())
+        self._update_settings(animated=on)
+        if not on:
+            self.say("이제 가만히 있을게요. PC가 조금 가벼워져요.", "neutral")
+        elif self.settings.light_mode:
+            self.say("가벼운 모드라 지금은 가만히 있어요. AI 설정에서 끌 수 있어요.", "neutral")
+        elif self.full_mode:
+            self.say("전신으로 볼 때는 가만히 있어요. 상반신으로 바꾸면 움직여요.", "neutral")
+        elif self._actor is None:
+            self.say("이 그림은 움직일 수 없어요. 개인 그림이거나 Pillow가 없어서 그래요.", "sad")
+        else:
+            self.say("다시 움직일게요!", "happy")
 
     def toggle_sharp(self) -> None:
         on = bool(self.sharp_var.get())

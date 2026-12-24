@@ -15,6 +15,7 @@ On Windows, double-click `start_nuri.bat` or run `python src/run_nuri.py`. An an
   - **Yuki**: a soft-spoken, soothing assistant who calls the user 'darling'
   - Akane (tsundere), Shizuku (kuudere), Hinata (white gyaru childhood friend), Sakura (maid), Reika (ojou-sama)
 - The expression changes with the content of the reply (neutral, smile, thinking, surprised, sad, angry, shy). The mouth moves while she talks, and she blinks now and then.
+- With Pillow installed the upper body moves like a VTuber model: she breathes, looks around, nods, and her hair swings. With voice on, the mouth follows the spoken vowels. Turn it off with `움직이는 그림` (moving picture) in the menu; light mode and the full-body view use still pictures.
 - If an error occurs while running, a dialog appears and the details are written to `~/.nuri-assistant/error.log`. If the app does not start, check this file.
 - Conversations are saved per character in `~/.nuri-assistant/companion.sqlite3`, and she continues the talk remembering recent conversations.
 - Turn on `전신으로 보기` (show full body) in the menu to see the full body instead of the upper body (all 8 characters). Expressions, mouth movement, and blinking work the same in full body, and the window grows upward while keeping the feet in place.
@@ -69,7 +70,7 @@ If your display scaling is 125% or 150% and the character looks blurry, right-cl
 ollama pull qwen3:8b
 ```
 
-3. (Recommended) Install Pillow so character images are scaled down smoothly. It runs without it.
+3. (Recommended) Install Pillow so the characters move. Without it the app runs with still pictures.
 
 ```powershell
 pip install pillow

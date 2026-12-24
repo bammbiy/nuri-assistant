@@ -5,12 +5,18 @@ Used by tools/rough_layers.py (expression pictures) and tools/puppet.py (mouths 
 An expression only replaces the inside of the face on the bust picture, so hair, clothes and
 their physics stay the same whatever the character feels.
 """
+import sys
+from pathlib import Path
+
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
 
 from build_frames import ASSETS, CHARACTERS, EXPRESSION_ORDER
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from nuri_assistant.puppet import mouth  # noqa: E402
 
 MOUTH = (0.0, 0.62)       # usual place of the mouth, in eye distances from between the eyes
 # Hands cover the chin in these shy panels: only eyes and blush are used, the mouth is drawn.
@@ -118,43 +124,13 @@ def erase_mouth(bust, mid, dist):
 
 
 def draw_mouth(picture, center, dist, width, height, form):
-    """Draw a mouth: width and height in eye distances, form 1 smile .. -1 frown.
-
-    Closed it is one tapered line; open it gets a dark inside, a tongue and upper teeth."""
-    zoom = 4
-    w, h = width * dist / 2, height * dist
-    pad = int(0.45 * dist)
-    cx, cy = center
-    x0, y0 = int(cx) - pad, int(cy) - pad
-    area = np.s_[y0:y0 + 2 * pad, x0:x0 + 2 * pad]
-    t = np.linspace(-1, 1, 41)
-    form = form * min(width / 0.28, 1)  # round vowels stay round
-    curve = form * 0.05 * dist * (1 - 0.35 * min(height / 0.2, 1))
-    # The jaw drops more than the lip rises. Corners go up in a smile.
-    top = cy - 0.3 * h * (1 - np.abs(t) ** 2.6) + curve * (1 - 2 * t ** 2)
-    bottom = top + h * (1 - np.abs(t) ** (2.6 + form * 0.6)) ** 0.72
-    xs = cx + w * t
-    at = lambda px, py: [((a - x0) * zoom, (b - y0) * zoom) for a, b in zip(px, py)]
-    canvas = Image.fromarray(picture[area]).resize((2 * pad * zoom,) * 2, Image.LANCZOS)
-    ink = (112, 48, 58, 255)
-    if h > 0.02 * dist:
-        inside = Image.new("L", canvas.size, 0)
-        ImageDraw.Draw(inside).polygon(at(xs, top) + at(xs, bottom)[::-1], fill=255)
-        fill = Image.new("RGBA", canvas.size, (150, 56, 72, 255))
-        draw = ImageDraw.Draw(fill)
-        tongue = (cx - 0.62 * w, cy + 0.36 * h + curve, cx + 0.62 * w, cy + 1.25 * h + curve)
-        draw.ellipse([*at([tongue[0]], [tongue[1]])[0], *at([tongue[2]], [tongue[3]])[0]], fill=(236, 132, 140, 255))
-        if width > 0.2:
-            teeth = min(0.24 * h, 0.035 * dist)
-            draw.polygon(at(xs, top) + at(xs, top + teeth)[::-1], fill=(255, 250, 248, 255))
-        canvas.paste(fill, (0, 0), inside)
-        ImageDraw.Draw(canvas).line(at(xs, bottom), fill=ink, width=round(0.013 * dist * zoom), joint="curve")
-    draw = ImageDraw.Draw(canvas)
-    thick = 0.011 * dist * (0.35 + 0.65 * (1 - t ** 2))
-    draw.polygon(at(xs, top - thick) + at(xs, top + thick)[::-1], fill=ink)
-    out = picture.copy()
-    out[area] = np.array(canvas.resize((2 * pad,) * 2, Image.LANCZOS))
-    return out
+    """The mouth of nuri_assistant/puppet/mouth.py on a picture (RGBA array)."""
+    pad = mouth.half_size(dist)
+    x, y = int(center[0]), int(center[1])
+    drawn = mouth.draw(dist, width, height, form, (center[0] - x, center[1] - y))
+    out = Image.fromarray(picture)
+    out.alpha_composite(drawn, (x - pad, y - pad))
+    return np.array(out)
 
 
 # Comic marks. Each draws itself around (0, 0) with size 1 = one eye distance.

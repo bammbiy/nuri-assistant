@@ -7,6 +7,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from ..puppet.lipsync import MouthLine, from_voicevox
+
 
 # VOICEVOX and AivisSpeech serve the same HTTP API on different ports.
 ENGINES = {
@@ -64,7 +66,10 @@ class VoicevoxClient:
             for style in speaker.get("styles", [])
         ]
 
-    def synthesize(self, text: str, voice_id: int, speed: float = 1.05) -> bytes:
+    def synthesize(self, text: str, voice_id: int, speed: float = 1.05) -> tuple[bytes, MouthLine]:
+        """WAV bytes and the mouth shapes that go with them."""
+
         query = json.loads(self._call("POST", "/audio_query", {"text": text, "speaker": voice_id}).decode("utf-8"))
         query["speedScale"] = speed
-        return self._call("POST", "/synthesis", {"speaker": voice_id}, json.dumps(query).encode("utf-8"))
+        audio = self._call("POST", "/synthesis", {"speaker": voice_id}, json.dumps(query).encode("utf-8"))
+        return audio, from_voicevox(query)

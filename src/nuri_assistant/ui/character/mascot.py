@@ -41,6 +41,7 @@ from .calendar_mixin import CalendarMixin
 from .menu_mixin import MenuMixin
 from .placeholder import draw_emote, draw_placeholder
 from .price_mixin import PriceMixin
+from .puppet_mixin import PuppetMixin
 from .routine_mixin import RoutineMixin
 from .speech_bubble import SpeechBubble
 from .timer_mixin import TimerMixin
@@ -48,15 +49,16 @@ from .timing import (
     BLINK_GAP_MS, BLINK_MS, BRIEFING_DELAY_MS, CALENDAR_FIRST_MS, CANVAS_HEIGHT, CHAR_BOTTOM, CHAR_BOX, CHAR_TOP, CHATTER_POLL_MS,
     CHAT_GAP, CLIPBOARD_GAP_S, CLIPBOARD_POLL_MS, DOWNLOADS_POLL_MS, EVENT_POLL_MS, FALLBACK_BG, FIRST_BLINK_MS,
     FIRST_PRICE_CHECK_MS, FIRST_REMINDER_CHECK_MS, FULL_EXTRA, GLANCE_GAP_S, KEEP_ON_TOP_MS, LIGHT_HISTORY,
-    LIGHT_SLOWDOWN, MAX_FACTS, MOUTH_FLAP_MS, POINTER_POLL_MS, PRESENCE_POLL_MS, PRIVACY_DELAY_MS, RELAX_BASE_MS,
-    RELAX_MAX_EXTRA_MS, RELAX_PER_CHAR_MS, RELAX_RETRY_MS, ROUTINE_POLL_MS, TIMER_TICK_MS, TRANSPARENT_KEY, WIDTH,
+    LIGHT_SLOWDOWN, MAX_FACTS, MOUTH_FLAP_MS, POINTER_POLL_MS, PRESENCE_POLL_MS, PRIVACY_DELAY_MS, PUPPET_REST_MS,
+    RELAX_BASE_MS, RELAX_MAX_EXTRA_MS, RELAX_PER_CHAR_MS, RELAX_RETRY_MS, ROUTINE_POLL_MS, TIMER_TICK_MS, TRANSPARENT_KEY, WIDTH,
 )
 from .voice_mixin import VoiceMixin
 from .watch_mixin import WatchMixin
 from .window_mixin import WindowMixin
 
 
-class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, PriceMixin, CalendarMixin, MenuMixin, tk.Tk):
+class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, PriceMixin, CalendarMixin, PuppetMixin,
+                MenuMixin, tk.Tk):
     """Desktop companion: an always-on-top character that chats through a local model."""
 
     def __init__(self, app_dir: Path = APP_DIR, with_windows: bool = False) -> None:
@@ -77,6 +79,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
             on_start=lambda: self.events.put(("voice", True)),
             on_end=lambda: self.events.put(("voice", False)),
             on_error=lambda message: self.events.put(("voice_error", message)),
+            on_mouth=lambda line: self.events.put(("mouth", time.monotonic(), line)),
         )
         self._ja_cache: dict[str, str] = {}
         self._held_notices: list[tuple[str, str]] = []
@@ -118,6 +121,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         self._dragged = False
         self._last_hover = 0.0
 
+        self._init_puppet()
         self._setup_window()
         self._build()
         self._place_window()
@@ -128,6 +132,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         else:
             # Right after Windows starts, VOICEVOX is usually not up yet: greet in the bubble only.
             (self.say if with_windows else self.talk)(random.choice(self.persona.greetings), "happy")
+            self.act("bow")
             self.after(BRIEFING_DELAY_MS, self.brief_today)
         if not self.settings.first_met:
             self._update_settings(first_met=datetime.now().date().isoformat())
@@ -144,6 +149,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         self.after(FIRST_PRICE_CHECK_MS, self._price_loop)
         self.after(CALENDAR_FIRST_MS, self._calendar_loop)
         self.after(FIRST_BLINK_MS, self._blink)
+        self.after(PUPPET_REST_MS, self._puppet_loop)
         self.after(POINTER_POLL_MS, self._watch_pointer)
         self.after(KEEP_ON_TOP_MS, self._keep_on_screen)
         threading.Thread(target=self._check_model, args=(not with_windows,), daemon=True).start()
@@ -224,6 +230,8 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         if all(key.startswith("last_") for key in changes):
             return  # bookkeeping only (hourly chime etc.): keep the companion and what it learned about tools
         self.companion = self._make_companion()
+        if changes.keys() & {"animated", "light_mode"}:
+            self._render_character()
 
     # ----- window -----------------------------------------------------------------
 
@@ -267,6 +275,8 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         self.full_var = tk.BooleanVar(value=self.full_mode)
         self.menu.add_checkbutton(label="전신으로 보기", variable=self.full_var,
                                   command=lambda: self.set_display_mode("full" if self.full_var.get() else "bust"))
+        self.animated_var = tk.BooleanVar(value=self.settings.animated)
+        self.menu.add_checkbutton(label="움직이는 그림", variable=self.animated_var, command=self.toggle_animated)
         self.sharp_var = tk.BooleanVar(value=self.settings.sharp_display)
         self.menu.add_checkbutton(label="선명하게 보기 (고배율 화면)", variable=self.sharp_var, command=self.toggle_sharp)
         self.menu.add_command(label="내 이름 설정", command=self.ask_user_name)
@@ -309,6 +319,9 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         return CHAR_BOTTOM + self.extra
 
     def _render_character(self) -> None:
+        if self._use_puppet():  # draws itself in _puppet_loop
+            self._character_drawn(self._show_puppet())
+            return
         mouth = self.talking and self.mouth_open
         box = (CHAR_BOX[0], CHAR_BOX[1] + self.extra)
         image, has_expression = self.art.frame(self.persona.id, self.expression, mouth, self.blinking, self.full_mode, box)
@@ -324,6 +337,9 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
             self.canvas.create_image(WIDTH // 2, bottom, anchor="s", image=image, tags="character")
             if not has_expression:
                 draw_emote(self.canvas, WIDTH // 2 + int(image.width() * 0.3), top + int(image.height() * 0.2), self.expression)
+        self._character_drawn(head_top)
+
+    def _character_drawn(self, head_top: int) -> None:
         if head_top != self.head_top:
             # Art of a different height: keep the bubble tail touching the head.
             self.head_top = head_top
@@ -335,6 +351,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
     def set_expression(self, expression: str) -> None:
         if expression in EXPRESSIONS and expression != self.expression:
             self.expression = expression
+            self._act_mood(expression)
             self._render_character()
 
     def _blink(self) -> None:
@@ -369,6 +386,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         if expression:
             self.set_expression(expression)
             self._relax_later(RELAX_BASE_MS + min(len(text) * RELAX_PER_CHAR_MS, RELAX_MAX_EXTRA_MS))
+        self._mouth_text(text)
         self._show_bubble(text)
 
     def _relax_later(self, delay_ms: int) -> None:
@@ -451,6 +469,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
             "error": self._on_error,
             "voice": self._on_voice,
             "voice_error": self._on_voice_error,
+            "mouth": self._on_mouth,
             "prices": self._show_price_results,
             "calendar_done": self._on_calendar_done,
             "notice": self._on_notice,
@@ -474,6 +493,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
         self._set_busy(False)
         if actions:
             self.pending_actions = list(actions)
+            self.act("tilt")  # "shall I?"
             self._show_next_card()
 
     def _on_error(self, message: str) -> None:
@@ -487,6 +507,8 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
             self._start_talking()
         else:
             self.talking = False
+            if self._actor is not None:
+                self._actor.hush()
 
     def _on_voice_error(self, message: str) -> None:
         if not self._voice_error_shown:
@@ -558,6 +580,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
             message = self.toolbox.confirm(action)
             self.companion.note(message)
             self.talk(message, "happy")
+            self.act("bounce" if isinstance(action, TodoAction) and action.kind == "done" else "nod")
             self.gain("todo_done" if isinstance(action, TodoAction) and action.kind == "done" else "approved")
             if isinstance(action, WatchAction) and action.kind == "add":
                 self.check_prices_now()
@@ -566,6 +589,7 @@ class MascotApp(WindowMixin, RoutineMixin, WatchMixin, TimerMixin, VoiceMixin, P
             message = f"알겠어요, {what} 그대로 둘게요."
             self.companion.note(message, "neutral")
             self.say(message, "neutral")
+            self.act("nod")
         self._show_next_card()
 
 
@@ -594,6 +618,8 @@ def selfcheck() -> None:
             app.update()
             if not app.art.image_path("neutral", app.persona.id, full=False):
                 raise RuntimeError(f"캐릭터 그림을 찾지 못했습니다: {ASSETS_DIR}")
+            if app._actor is None:
+                raise RuntimeError("움직이는 그림을 불러오지 못했습니다 (Pillow 또는 puppet 폴더)")
         finally:
             app.destroy()
 

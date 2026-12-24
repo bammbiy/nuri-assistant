@@ -4,6 +4,7 @@ import queue
 import threading
 from typing import Callable
 
+from ..puppet.lipsync import MouthLine
 from .player import play_wav
 from .voicevox import VoiceError, VoicevoxClient
 
@@ -23,11 +24,13 @@ class VoiceSpeaker:
         on_end: Callable[[], None] = lambda: None,
         on_error: Callable[[str], None] = lambda _message: None,
         player: Callable[[bytes], bool] = play_wav,
+        on_mouth: Callable[[MouthLine], None] = lambda _line: None,
     ) -> None:
         self.client = client
         self.translate = translate
         self.on_start, self.on_end, self.on_error = on_start, on_end, on_error
         self.player = player
+        self.on_mouth = on_mouth  # right before a part plays, with its mouth shapes
         self._generation = 0
         self._lock = threading.Lock()  # one line plays at a time
 
@@ -49,7 +52,7 @@ class VoiceSpeaker:
             text = japanese.strip() or (self.translate(korean) if korean.strip() else "")
             if not text or generation != self._generation:
                 return
-            audio = self.client().synthesize(text, voice_id)
+            audio, mouth = self.client().synthesize(text, voice_id)
         except VoiceError as exc:
             self.on_error(str(exc))
             return
@@ -61,6 +64,7 @@ class VoiceSpeaker:
                 return
             self.on_start()
             try:
+                self.on_mouth(mouth)
                 self.player(audio)
             finally:
                 self.on_end()
@@ -123,14 +127,14 @@ class VoiceStream:
                 if text is _DONE or self.stale:
                     return
                 try:
-                    audio = speaker.client().synthesize(text, self._voice_id)
+                    spoken = speaker.client().synthesize(text, self._voice_id)
                 except VoiceError as exc:
                     speaker.on_error(str(exc))
                     return
                 except Exception as exc:  # noqa: BLE001
                     speaker.on_error(f"음성을 만들지 못했어요: {exc}")
                     return
-                self._audio.put(audio)
+                self._audio.put(spoken)
         finally:
             self._audio.put(_DONE)
 
@@ -140,15 +144,17 @@ class VoiceStream:
         speaker, started = self._speaker, False
         try:
             while True:
-                audio = self._audio.get()
-                if audio is _DONE:
+                spoken = self._audio.get()
+                if spoken is _DONE:
                     return
+                audio, mouth = spoken
                 with speaker._lock:
                     if self.stale:
                         continue
                     if not started:
                         started = True
                         speaker.on_start()
+                    speaker.on_mouth(mouth)
                     speaker.player(audio)
         finally:
             if started:

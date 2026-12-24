@@ -73,6 +73,7 @@ class CompanionSettings:
     hourly_chime: bool = False
     last_chime: str = ""
     light_mode: bool = False
+    animated: bool = True  # moving 2.5D character (needs Pillow; off in light mode and full-body view)
     sharp_display: bool = False  # DPI aware on scaled screens: crisp but smaller (dpi.py), applies at next start
     # Read-only calendar import (iCal addresses or .ics file paths, at most 3 used); the address is a secret.
     calendar_urls: list = field(default_factory=list)

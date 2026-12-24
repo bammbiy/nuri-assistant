@@ -39,6 +39,21 @@ class CharacterArt:
                 return path
         return None
 
+    @property
+    def marks_dir(self) -> Path:
+        return self.assets_dir.parent / "marks"
+
+    def puppet_dir(self, persona_id: str) -> Path | None:
+        """Files of the moving 2.5D version (tools/build_puppets.py). Personal still art hides it
+        unless it brings its own."""
+
+        for base in (self.user_dir / persona_id, self.assets_dir / persona_id):
+            if (base / "puppet" / "rig.json").exists():
+                return base / "puppet"
+            if (base / "neutral.png").exists():
+                return None
+        return None
+
     def frame(self, persona_id: str, expression: str, talking: bool, blinking: bool, full: bool,
               box: tuple[int, int]) -> tuple[tk.PhotoImage | None, bool]:
         """Return the frame to show and whether the expression itself has art.

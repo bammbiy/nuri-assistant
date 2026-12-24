@@ -161,8 +161,9 @@ class RoutineMixin:
             self.chatter.spoke(now)
         elif time.monotonic() >= self._next_glance and self.expression == "neutral" and not self.settings.light_mode:
             self._next_glance = time.monotonic() + random.uniform(*GLANCE_GAP_S)
-            self.set_expression(random.choice(("happy", "thinking", "shy")))
-            self._relax_later(GLANCE_MS)
+            if self._actor is None:  # the moving character has small idle motions of its own
+                self.set_expression(random.choice(("happy", "thinking", "shy")))
+                self._relax_later(GLANCE_MS)
 
     def _first_privacy_notice(self) -> None:
         if self.state() == "withdrawn":  # still picking a character
@@ -192,6 +193,7 @@ class RoutineMixin:
             self.after(LEVEL_UP_DELAY_MS, lambda: self._say_level_up(persona, level))
             return
         self.talk(*level_up_line(persona, level))
+        self.act("bounce")
 
     def show_closeness(self) -> None:
         pid = self.persona.id

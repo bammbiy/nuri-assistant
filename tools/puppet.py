@@ -15,11 +15,14 @@ supplies --eyes and the other options, and with "01 whole@angry.png" etc. for ex
 "_quiet" versions without a mouth, on which speech is drawn (see tools/faces.py). Layers from a
 PSD have neither yet: they move, but keep one expression.
 
-How the character moves over time is in tools/motion.py; this file only bends the picture.
+How the character moves over time is in src/nuri_assistant/puppet/ (motion.py, bend.py), shared with
+the app; this file is the slow, full-size way to draw it, for previews and for trying PSD layers.
+tools/build_puppets.py makes the small files the app itself draws from.
 """
 import argparse
 import json
 import re
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -31,22 +34,16 @@ from scipy import ndimage
 from build_frames import CHARACTERS, EYE_OUT, H, W, clean, place
 from faces import MARKS, draw_mark, draw_mouth
 from key_alpha import FADE_ROWS, key_alpha
-from motion import HOP, LAG, LEAN, MOTIONS, NOD, SHIFT, TILT, TURN, simulate
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from nuri_assistant.puppet.bend import GAZE, SWAY, factors, field  # noqa: E402
+from nuri_assistant.puppet.motion import LAG, MOTIONS, simulate  # noqa: E402
 
 FPS = 30
 EYE_PX = CHARACTERS["nuri"]["eye_px"]  # output eye distance, shared by every character
 
-# Sideways parallax while the head turns: near parts travel further than far ones.
-DEPTH = {"front hair": 1.3, "headwear": 1.2, "eyewear": 1.2, "nose": 1.25, "irides": 1.1, "mouth": 1.1,
-         "eyewhite": 1.0, "eyelash": 1.0, "eyebrow": 1.0, "face": 0.9, "ears": 0.3, "earwear": 0.4,
-         "back hair": -0.5}
 EYES = ("eyewhite", "irides", "eyelash")
-HAIR = ("back hair", "front hair")
-NECK, HIPS = 1.15, 2.6  # heights the head and the body tilt around
-HEAD = (0, -0.35, 1.55, 1.8)  # center and radii of the ball the face is bent over
-LINKS = (0.0, 0.5, 1.1, 1.7, 2.4)  # how far below its root each hair link of motion.py hangs
-GAZE = (0.05, 0.03)  # how far the irises travel
-SWAY = (1.2, 2.1)  # back hair starts to swing this far sideways from the face, fully at the second
+FIELDS = {}  # worked out once per process
 
 
 def smooth(value, start, end):
@@ -106,67 +103,16 @@ def find_eyes(layers):
     return (x0 + x1) / 2, (y0 + y1) / 2, abs(x1 - x0)
 
 
-def rotate(x, y, angle, pivot):
-    """Displacement of a turn by angle around (0, pivot); positive leans right."""
-    c, s = np.cos(angle) - 1, np.sin(angle)
-    return x * c - (y - pivot) * s, x * s + (y - pivot) * c
-
-
 def displacement(tag, x, y, pose, flat, sway=SWAY):
-    """How far each point moves in a pose of motion.py, in eye distances (x, y too, from the eyes).
-
-    flat: the face was not separated, so layers next to it must turn exactly as it does.
-    """
-    head = 1 - smooth(y, 0.85, 1.75)  # fades out over the collar
-    # Body: the lean carries everything, breathing lifts the chest first and the head after it.
-    dx, dy = rotate(x, y, pose["lean"] * LEAN, HIPS)
-    dx = dx + pose["shift"] * SHIFT
-    dy = dy - pose["hop"] * HOP
-    dy = dy - (0.034 * pose["chest"] * (1 - head) + 0.026 * pose["neck"] * head) * (1 - smooth(y, 1.6, 2.6))
-    dx = dx + 0.014 * pose["chest"] * x * np.exp(-((y - 1.9) / 0.6) ** 2)
-    # Head: tilt around the neck, far-out hair following less up and down.
-    tilt_x, tilt_y = rotate(x, y, pose["tilt"] * TILT, NECK)
-    dx = dx + tilt_x * head
-    dy = dy + tilt_y * head * np.exp(-(x / 3) ** 2)
-    # Turn and nod: the middle of the face is nearest and travels furthest, so the picture
-    # squeezes on the far side like a ball turning. Separated layers slide by their depth too.
-    ball = np.clip(1 - ((x - HEAD[0]) / HEAD[2]) ** 2 - ((y - HEAD[1]) / HEAD[3]) ** 2, 0, None) ** 2
-    near = 0.35 + 0.65 * ball
-    if not flat and tag in DEPTH:
-        near = near * (0.6 + 0.4 * DEPTH[tag])
-    dx = dx + pose["turn"] * TURN * near * head
-    dy = dy + pose["nod"] * NOD * near * head
-    if tag in ("front hair", "whole"):
-        # Bangs trail a little; the pull is centered between crown and brows.
-        fringe = np.exp(-(x / 0.95) ** 2 - ((y + 0.62) / 0.3) ** 2)
-        dx = dx + 0.6 * pose["hair"][0] * fringe
-        dy = dy + 0.25 * pose["bob"] * fringe
-    # Brows, drawn on the same layer as the skin and bangs around them.
-    brows = np.exp(-((np.abs(x) - 0.5) / 0.42) ** 2 - ((y + 0.42) / 0.2) ** 2)
-    dy = dy - 0.05 * pose["brow"] * brows * (tag in ("whole", "eyebrow"))
-    # Cheeks blow up, and the chin follows the jaw while speaking.
-    cheeks = np.exp(-((np.abs(x) - 0.62) / 0.3) ** 2 - ((y - 0.55) / 0.28) ** 2)
-    dx = dx + 0.085 * pose["puff"] * np.sign(x) * cheeks
-    dy = dy + 0.16 * pose["height"] * pose["speak"] * np.exp(-(x / 0.55) ** 2 - ((y - 0.95) / 0.22) ** 2)
-    if tag in HAIR or tag == "whole":
-        # A cowlick above the crown.
-        up = np.clip(-2.0 - y, 0, None)
-        dx = dx + (pose["ahoge"][0] + pose["ahoge"][1]) * np.minimum(1.6 * up ** 1.5, 1.2)
-        # Its tip already touches the top of the frame, so it bends instead of rising.
-        rise = dy + 0.5 * pose["bob"] * smooth(up, 0, 0.6)
-        dy = rise - np.minimum(rise, 0) * smooth(up, 0, 0.7)
-    if tag in ("back hair", "whole"):
-        # Long hair at the sides hangs from the head; every link lags behind the one above.
-        down = y + 0.5
-        side = smooth(np.abs(x), *sway)
-        if tag == "whole":
-            # Further down this layer is body, which must not swing. The fade starts well below
-            # the cut line (0.1), because a tilt carries the cut line itself up and down.
-            side = side * (1 - smooth(y, 0.45, 0.8))
-        lag = np.interp(down, LINKS, (0.0, *pose["hair"]))
-        dx = dx + lag * side
-        dy = dy + (0.6 * pose["bob"] * smooth(down, 0, 1.8) - 0.12 * lag * np.sign(x) * smooth(down, 0, 2)) * side
-    return dx, dy
+    """How far each point moves in a pose of motion.py, in eye distances (x, y too, from the eyes)."""
+    key = (tag, x.shape, float(x.flat[0]), float(y.flat[0]))
+    if key not in FIELDS:
+        points = [field(tag, float(a), float(b), flat, sway) for a, b in zip(x.flat, y.flat)]
+        FIELDS[key] = [np.array([p[i] for p in points], np.float32) for i in range(3)]
+    across, down, crown = FIELDS[key]
+    numbers = np.array(factors(pose), np.float32)
+    dx, dy = across @ numbers, down @ numbers
+    return dx.reshape(x.shape), (dy - np.minimum(dy, 0) * crown).reshape(x.shape)
 
 
 def sample(picture, rows, cols):

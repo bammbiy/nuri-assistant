@@ -1,6 +1,6 @@
-"""Motion data and simulation for tools/puppet.py: what a rigged VTuber model does while idle.
+"""Motion data and simulation of the 2.5D characters: what a rigged VTuber model does while idle.
 
-Standard library only, so the app can use it later without extra packages.
+Standard library only. The app plays it live (actor.py), tools/puppet.py records whole motions.
 
 A motion is a short list of poses. The way they are played follows how Live2D models move:
 the eyes go first, the head follows and overshoots a little, the body comes last, and hair is
@@ -8,7 +8,7 @@ a chain of pendulums dragged along by the head. Blinks sit on the turns and neve
 intervals. The timing and ranges were tuned after measuring public Live2D sample models
 (blink 0.15-0.2 s, body 0.1-0.5 s behind the head, turn and tilt together).
 
-simulate() returns one dict per frame:
+Body.pose() and simulate() describe a frame as a dict:
     turn, nod, tilt     head, about -1..1 (right / down / toward the right shoulder)
     lean, shift, hop    body, about -1..1 (tilt / sideways / up)
     gaze_x, gaze_y      eyes, -1..1 (right / down)
@@ -40,7 +40,7 @@ BOB = (10.0, 0.4)
 LAG = 0.3        # hair never trails further than this: more would open gaps in the picture
 
 # How far one unit of each parameter moves the top of the head sideways, in eye distances.
-# puppet.py uses the same numbers to draw, so the hair is dragged by what is really shown.
+# bend.py uses the same numbers to draw, so the hair is dragged by what is really shown.
 TURN, NOD, TILT, LEAN, SHIFT, HOP = 0.17, 0.12, math.radians(6), math.radians(2), 0.07, 0.16
 
 # (seconds, pose). Values left out are 0. The first pose must be the rest pose, and a motion must
@@ -229,27 +229,22 @@ def drift(now, seconds, seed):
     return (math.sin(2 * t + seed) + 0.6 * math.sin(3 * t + 2.1 * seed)) * math.sin(t / 2) ** 2
 
 
-def simulate(name="idle", fps=30, energy=1.0, mirror=False, lag_limit=LAG):
-    motion = MOTIONS[name]
-    seconds, poses = motion["seconds"], motion["poses"]
-    side = -1 if mirror else 1
-    period = seconds / round(seconds / BREATH)
-    springs = {key: Spring() for key in POSED}
-    hair, ahoge, bob = [Spring() for _ in HAIR], [Spring() for _ in AHOGE], Spring()
-    faces, blinks, spoken = motion.get("faces", ()), motion["blinks"], vowels(motion.get("speech", ()))
-    swaps = [start for start, _ in faces]
-    wide, tall, talking = Spring(), Spring(), Spring()
-    wide.value = VOWELS["."][0]
-    # The idle loop runs until it repeats itself; a reaction starts from a settled idle.
-    steps = round(seconds / STEP)
-    loops = WARMUP if name == "idle" else 0
-    frames, count = [], round(seconds * fps)
-    for step in range(-loops * steps, steps):
-        now = (step % steps) * STEP
-        speaking, width, height = mouth_at(now + 0.03, spoken)  # lips are shaped ahead of the sound
+class Body:
+    """The springs of one character: feed it a motion step by step, ask it for the pose."""
+
+    def __init__(self, energy=1.0, lag_limit=LAG):
+        self.energy, self.lag_limit = energy, lag_limit
+        self.springs = {key: Spring() for key in POSED}
+        self.hair, self.ahoge, self.bob = [Spring() for _ in HAIR], [Spring() for _ in AHOGE], Spring()
+        self.wide, self.tall, self.talking = Spring(), Spring(), Spring()
+        self.wide.value = VOWELS["."][0]
+        self.lag, self.lift = ([0.0] * len(HAIR), [0.0] * len(AHOGE)), 0.0
+
+    def step(self, motion, now, mouth, clock, period=BREATH, side=1):
+        """Advance by STEP. now: seconds into the motion; mouth: from mouth_at(); clock: for the breeze."""
+        seconds, poses, energy = motion["seconds"], motion["poses"], self.energy
+        speaking, width, height = mouth
         stress = min(height / VOWELS["a"][1], 1)
-        if step >= 0 and len(frames) < count and step * STEP >= len(frames) / fps - 1e-9:
-            frames.append(None)  # filled below, after this step
         value = {}
         for i, key in enumerate(POSED):
             if key.startswith("gaze"):
@@ -260,31 +255,58 @@ def simulate(name="idle", fps=30, energy=1.0, mirror=False, lag_limit=LAG):
                 goal *= 1 if key == "droop" else energy
                 spring = BODY if key in ("lean", "shift") else (14.0, 0.7) if key in QUICK else HEAD
             sign = 1 if key in ("nod", "gaze_y", *QUICK) else side
-            value[key] = springs[key].pull(goal * sign, spring)
-        talking.pull(speaking, MOUTH)
-        wide.pull(width, MOUTH)
-        tall.pull(height * (0.8 + 0.2 * energy), MOUTH)
-        wind = 0.02 * math.sin(2 * math.pi * now / period) * energy
+            value[key] = self.springs[key].pull(goal * sign, spring)
+        self.talking.pull(speaking, MOUTH)
+        self.wide.pull(width, MOUTH)
+        self.tall.pull(height * (0.8 + 0.2 * energy), MOUTH)
+        wind = 0.02 * math.sin(2 * math.pi * clock / period) * energy
         root = value["turn"] * TURN * 0.6 + value["tilt"] * TILT * 2 + value["lean"] * LEAN * 3 + value["shift"] * SHIFT
         chain = []
-        for springs_of, kinds in ((hair, HAIR), (ahoge, AHOGE)):
+        for springs_of, kinds in ((self.hair, HAIR), (self.ahoge, AHOGE)):
             goal, lag = root, []
             for i, (link, kind) in enumerate(zip(springs_of, kinds)):
                 goal = link.pull(goal + wind * (i + 1) / len(kinds), kind)
-                lag.append(lag_limit * math.tanh((goal - root) / lag_limit))
+                lag.append(self.lag_limit * math.tanh((goal - root) / self.lag_limit))
             chain.append(lag)
         height = value["nod"] * NOD * 0.6 - value["hop"] * HOP
-        bob.pull(height, BOB)
-        if frames and frames[-1] is None:
-            before, after, change = face_at(now, faces)
-            form = FACE_FORM[before] + (FACE_FORM[after] - FACE_FORM[before]) * change
-            shiver = motion.get("shiver", 0) * (after != "neutral" or before != "neutral")
-            value["gaze_x"] += 0.10 * shiver * math.sin(2 * math.pi * 6.5 * now)
-            value["shift"] += 0.05 * shiver * math.sin(2 * math.pi * 5 * now)
-            marks = [(mark, now - start, end - now) for start, end, mark in motion.get("marks", ()) if start <= now < end]
-            frames[-1] = dict(value, face=(before, after, change), form=form, marks=marks,
-                              speak=min(max(talking.value, 0.0), 1.0), width=wide.value, height=max(tall.value, 0.0),
-                              open=min(eyelid(now, blinks), eyelid(now, swaps, SWAP_SHUT),
-                                       min(max(1 - value["droop"], 0.0), 1.0)), chest=breath(now, period),
-                              neck=breath(now - 0.25, period), hair=chain[0], ahoge=chain[1], bob=bob.value - height)
+        self.bob.pull(height, BOB)
+        self.lag, self.lift = chain, self.bob.value - height
+
+    def pose(self, now, clock, lids=1.0, face=("neutral", "neutral", 0.0), marks=(), shiver=0.0, period=BREATH):
+        value = {key: spring.value for key, spring in self.springs.items()}
+        before, after, change = face
+        form = FACE_FORM[before] + (FACE_FORM[after] - FACE_FORM[before]) * change
+        shiver *= after != "neutral" or before != "neutral"
+        value["gaze_x"] += 0.10 * shiver * math.sin(2 * math.pi * 6.5 * now)
+        value["shift"] += 0.05 * shiver * math.sin(2 * math.pi * 5 * now)
+        return dict(value, face=face, form=form, marks=list(marks), speak=min(max(self.talking.value, 0.0), 1.0),
+                    width=self.wide.value, height=max(self.tall.value, 0.0),
+                    open=min(lids, min(max(1 - value["droop"], 0.0), 1.0)), chest=breath(clock, period),
+                    neck=breath(clock - 0.25, period), hair=self.lag[0], ahoge=self.lag[1], bob=self.lift)
+
+
+def marks_at(motion, now):
+    return [(mark, now - start, end - now) for start, end, mark in motion.get("marks", ()) if start <= now < end]
+
+
+def simulate(name="idle", fps=30, energy=1.0, mirror=False, lag_limit=LAG):
+    """A whole motion as a list of poses, one per frame."""
+    motion = MOTIONS[name]
+    seconds = motion["seconds"]
+    period = seconds / round(seconds / BREATH)
+    body = Body(energy, lag_limit)
+    faces, blinks, spoken = motion.get("faces", ()), motion["blinks"], vowels(motion.get("speech", ()))
+    swaps = [start for start, _ in faces]
+    # The idle loop runs until it repeats itself; a reaction starts from a settled idle.
+    steps = round(seconds / STEP)
+    loops = WARMUP if name == "idle" else 0
+    frames, count = [], round(seconds * fps)
+    for step in range(-loops * steps, steps):
+        now = (step % steps) * STEP
+        # Lips are shaped ahead of the sound.
+        body.step(motion, now, mouth_at(now + 0.03, spoken), now, period, -1 if mirror else 1)
+        if step >= 0 and len(frames) < count and step * STEP >= len(frames) / fps - 1e-9:
+            lids = min(eyelid(now, blinks), eyelid(now, swaps, SWAP_SHUT))
+            frames.append(body.pose(now, now, lids, face_at(now, faces), marks_at(motion, now),
+                                    motion.get("shiver", 0), period))
     return frames

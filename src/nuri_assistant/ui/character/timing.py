@@ -58,6 +58,13 @@ BLINK_GAP_MS = (2500, 6000)
 LIGHT_SLOWDOWN = 2         # light mode: blink half as often, no idle glances
 LIGHT_HISTORY = 10         # light mode: at most this many past messages go to the model
 MOUTH_FLAP_MS = 130
+# Moving 2.5D character (puppet_mixin.py): time per frame while something happens and while idling,
+# how often to look again while it is not drawn, and the most of the app's time drawing may take.
+PUPPET_LIVELY_MS = 33
+PUPPET_CALM_MS = 50
+PUPPET_REST_MS = 300
+PUPPET_SHARE = 0.4
+PUPPET_AWAY_S = 180  # no keyboard or mouse for this long: she stands still
 # The face relaxes to neutral after a base delay plus a little per character of text.
 RELAX_BASE_MS = 6000
 RELAX_PER_CHAR_MS = 60

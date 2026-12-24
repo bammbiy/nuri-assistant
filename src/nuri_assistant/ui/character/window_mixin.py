@@ -99,6 +99,7 @@ class WindowMixin:
         elif not self.busy:
             if self.combo.click(time.monotonic()):
                 self.talk(random.choice(self.persona.pokes_many), "angry")
+                self.act(random.choice(("angry", "shake")))
             else:
                 self.talk(random.choice(self.persona.pokes), random.choice(("surprised", "shy", "happy")))
             self.chat.focus()

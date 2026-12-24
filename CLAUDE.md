@@ -31,14 +31,15 @@ python src/run_nuri.py --autostart  # 윈도우 시작 때 쓰는 실행(비서 
 python -m nuri_assistant [--classic]   # 같은 실행 (src/ 안에서, 또는 pip install -e . 뒤 어디서나. 설치하면 nuri-assistant 명령도 생김)
 pip install -e .[dev]             # 선택: 개발용 설치(pyflakes). 그림이 assets/에 있어서 편집 설치(-e)만 지원
 python -m unittest discover -s tests                         # 저장소 루트에서 (테스트는 src.nuri_assistant 로 import)
-python -W error::ResourceWarning -m unittest discover -s tests   # SQLite 연결 누수까지 잡기 (현재 304개, tkinter·화면이 없으면 UI 스모크 3개는 건너뜀)
+python -W error::ResourceWarning -m unittest discover -s tests   # SQLite 연결 누수까지 잡기 (현재 317개, tkinter·화면이 없으면 UI 스모크 3개는 건너뜀)
 python -m pyflakes src tests tools
 python tools/build_exe.py         # Windows 실행 파일 묶음(dist/NuriAssistant/, pyinstaller 필요). 빌드 뒤 --selfcheck로 켜지는지 확인
 pip install -r tools/requirements-frames.txt                 # 프레임 생성 도구용 (앱에는 필요 없음)
+python tools/build_puppets.py all                            # 움직이는 2.5D용 레이어 조각 재생성 (한 명이면 id)
 python tools/build_frames.py nuri|sera|yuki|akane|shizuku|hinata|sakura|reika [출력폴더]   # 캐릭터 프레임 재생성
 ```
 
-- Python 3.10 이상(3.11 권장). 앱 실행에 외부 패키지는 필요 없습니다. Pillow는 선택(있으면 썸네일 축소가 부드러움).
+- Python 3.10 이상(3.11 권장). 앱 실행에 외부 패키지는 필요 없습니다. Pillow는 선택(있어야 캐릭터가 2.5D로 움직임. 없으면 정지 그림. exe에는 들어 있음).
 - 외부 프로그램: Ollama(기본 모델 `qwen3:8b`, 도구 호출 지원 필요), VOICEVOX(음성, 선택).
 - 단위 테스트는 tkinter 없이 돌아가고 `ui/`를 import하지 않습니다. UI는 `tests/test_ui_smoke.py`가 앱을 임시 폴더로 띄워 메뉴의 창을 모두 열어 봅니다(tkinter와 화면이 있을 때만, 없으면 건너뜀). 컨테이너에서는 `xvfb-run -a /usr/bin/python3.12 -m unittest tests.test_ui_smoke`(tkinter가 없으면 `apt-get update && apt-get install -y python3-tk`). 메뉴 항목을 추가하면 이 테스트의 목록에도 넣습니다. UI 파일을 옮기거나 import를 고치면 이 테스트를 돌립니다.
 - 푸시하면 GitHub Actions(`.github/workflows/tests.yml`)가 리눅스(3.10·3.12, xvfb)와 Windows(3.12)에서 pyflakes와 전체 테스트를 돌리고, Windows exe 묶음도 빌드해 켜지는지 확인한 뒤 Artifacts(`NuriAssistant-windows`)에 올립니다. `v`로 시작하는 태그를 푸시하면 릴리스에도 올라갑니다(태그는 사용자가 요청할 때만). 푸시 뒤 결과를 확인합니다.
@@ -49,7 +50,7 @@ python tools/build_frames.py nuri|sera|yuki|akane|shizuku|hinata|sakura|reika [�
 ## 구조 (요약, 상세는 docs/RULES.md "구조")
 
 - `src/run_nuri.py` 진입점, `src/nuri_assistant/app.py`의 `main()`
-- `src/nuri_assistant/`: `companion/`(페르소나·Ollama·대화 루프·도구 라우팅·친밀도), `schedule/`(일정·날짜 해석·캘린더 읽기) `todo/` `focus/` `memo/` `pricewatch/` `weather/` `fun/` `pcwatch/` `presence/` `voice/`(영역별 저장소·도구·순수 로직), `classic/`(파일 이름 정리 도구), `announcements.py`(AI를 거치지 않는 대사), `services.py`(조립), `paths.py`(모든 경로), `db.py`, `routine.py`, `autostart.py`, `screen.py`
+- `src/nuri_assistant/`: `companion/`(페르소나·Ollama·대화 루프·도구 라우팅·친밀도), `schedule/`(일정·날짜 해석·캘린더 읽기) `todo/` `focus/` `memo/` `pricewatch/` `weather/` `fun/` `pcwatch/` `presence/` `voice/` `puppet/`(움직이는 2.5D)(영역별 저장소·도구·순수 로직), `classic/`(파일 이름 정리 도구), `announcements.py`(AI를 거치지 않는 대사), `services.py`(조립), `paths.py`(모든 경로), `db.py`, `routine.py`, `autostart.py`, `screen.py`
 - `ui/`: `character/`(캐릭터 창 `mascot.py`가 앱의 중심, 기능별 메서드는 `*_mixin.py`, 시간 상수는 `timing.py`), `windows/`(메뉴에서 여는 창), `classic/`, `theme.py`. 단위 테스트는 `ui/`를 import하지 않음
 - `tests/test_<영역>.py`, `tools/build_frames.py`(캐릭터 프레임), `assets/characters/<id>/`, `reports/`
 - 사용자 데이터는 `~/.nuri-assistant/`(설정 `companion.json`, `*.sqlite3`, `error.log`, 개인 캐릭터 그림)

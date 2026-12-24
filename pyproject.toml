@@ -24,7 +24,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-images = ["pillow"]  # smoother thumbnail scaling; the app works without it
+images = ["pillow"]  # moving characters and smoother scaling; the app works without it
 dev = ["pyflakes"]
 # Frame-building dependencies live in tools/requirements-frames.txt (not part of the app).
 
