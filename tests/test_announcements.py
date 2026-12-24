@@ -126,6 +126,11 @@ class GameLineTest(unittest.TestCase):
                 self.assertIn("도타 2", line, persona.id)
                 self.assertNotIn("{", line, persona.id)
             self.assertIn("2시간", game_line(persona, "long", "도타 2", 120)[0])
+            for kind in ("start", "end"):
+                line = game_line(persona, kind, "도타 2", 120, "와드 놓기")[0]
+                self.assertTrue(line.startswith(game_line(persona, kind, "도타 2", 120)[0] + "\n"))
+                self.assertIn("와드 놓기", line, persona.id)
+                self.assertNotIn("{", line, persona.id)
 
     def test_wrapup_games(self) -> None:
         text, _ = compose_wrapup(PERSONA, (0, 0), [], [], [("롤", 60), ("도타 2", 20), ("원신", 5)])

@@ -1,4 +1,4 @@
-"""Notices games being played: a word at the start and the end, a nudge after long play, a time record.
+"""Notices games being played: a word and a tip at the start and the end, a nudge after long play, a time record.
 
 Mixed into ``MascotApp``; relies on its stores, settings, ``say``/``talk`` and ``_optional_ok``.
 While a game runs only ``say`` is used: ``talk`` would load the local model (Japanese translation)
@@ -62,7 +62,8 @@ class GameMixin:
             minutes = self.game_tracker.minutes
         else:  # just after midnight today's record is shorter than the session
             minutes = max(self.games.minutes(game.name, now.date()), value)
-        text, expression = game_line(self.persona, kind, game.name, minutes)
+        tip = self.game_tips.pick(game.name, kind) if self.settings.game_tips and kind != "long" else ""
+        text, expression = game_line(self.persona, kind, game.name, minutes, tip)
         if over_game:
             self.attributes("-topmost", True)
             self.after(GAME_SHOW_MS, self._back_behind_game)

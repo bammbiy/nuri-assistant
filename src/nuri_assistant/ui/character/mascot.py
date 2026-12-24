@@ -19,7 +19,7 @@ from collections.abc import Callable
 
 from ...companion import Companion, ConfirmableAction, OllamaClient, get_persona, load_settings, save_settings
 from ...crashlog import log_exception
-from ...games import Game, GameTracker
+from ...games import Game, TipPicker
 from ...paths import APP_DIR, ASSETS_DIR, SETTINGS_PATH, USER_CHARACTERS
 from ...pcwatch import DownloadNudge
 from ...presence import ClickCombo, IdleChatter, PatDetector, PresenceTracker
@@ -86,7 +86,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         self.watches, self.price_checker = services.watches, services.price_checker
         self.focus_timer, self.toolbox, self.history = services.focus_timer, services.toolbox, services.history
         self.focus_log, self.affection, self.memos = services.focus_log, services.affection, services.memos
-        self.games = services.games
+        self.games, self.game_tracker = services.games, services.game_tracker
         self._price_sources = services.price_sources
         self.voice = VoiceSpeaker(
             client=lambda: VoicevoxClient(self.settings.voice_url),
@@ -133,7 +133,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         self.chatter.reset(datetime.now())
         self.presence = PresenceTracker(settings.away_minutes, settings.break_reminder_minutes, settings.water_reminder_minutes)
         self.downloads_nudge = DownloadNudge(settings.downloads_threshold)
-        self.game_tracker = GameTracker()
+        self.game_tips = TipPicker()
         self._game_notice: tuple[str, Game, int, float] | None = None  # line waiting for a good moment
         self._next_glance = now + random.uniform(*GLANCE_GAP_S)
         self._last_routine_line = now  # start-up greeting counts as one

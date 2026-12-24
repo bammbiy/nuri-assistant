@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import random
 import sys
 import tempfile
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from src.nuri_assistant.games import Game, GameStore, GameTracker, clean_exe, find_games, running_programs, window_programs
+from src.nuri_assistant.games import (Game, GameStore, GameTools, GameTracker, TipPicker, clean_exe, find_games,
+                                      running_programs, window_programs)
+from src.nuri_assistant.games.catalog import CATALOG
+from src.nuri_assistant.games.tips import TIPS, find_game, search_tips
 
 LOL = Game("리그 오브 레전드", gap_minutes=8)
 MAPLE = Game("메이플스토리")
@@ -69,6 +73,8 @@ class TrackerTest(unittest.TestCase):
         self.play({1: MAPLE}, 1, 5)
         events = self.look({1: MAPLE, 2: LOL}, 2)
         self.assertEqual([event for event in events if event[0] != "played"], [("end", MAPLE, 5), ("start", LOL, 0)])
+        self.play({}, None, 9)
+        self.assertEqual((self.tracker.game, self.tracker.recent), (None, LOL))
 
     def test_sleep_is_not_played(self) -> None:
         self.look({1: MAPLE}, 1)
@@ -107,6 +113,57 @@ class StoreTest(unittest.TestCase):
             for record in (first, *rest):
                 store.delete(record.id)
             self.assertEqual((store.records(today), store.custom(), store.played_on(today)), ([], [], []))
+
+
+class TipsTest(unittest.TestCase):
+    def test_every_catalog_game_has_tips(self) -> None:
+        self.assertEqual(set(TIPS), {game.name for game in CATALOG.values()})
+        for name, tips in TIPS.items():
+            self.assertGreaterEqual(min(len(tips.start), len(tips.end)), 2, name)
+            for tip in tips.start + tips.end:
+                self.assertTrue(tip.text.endswith("기"), tip.text)  # fits every character's "{tip}."
+                self.assertIn(tip.text, search_tips(name, tip.keywords)[0])
+
+    def test_names(self) -> None:
+        for typed, name in (("롤", "리그 오브 레전드"), ("LoL", "리그 오브 레전드"), ("스타크래프트2", "스타크래프트 2"),
+                            ("스타크래프트 리마스터", "스타크래프트"), ("디아블로 4", "디아블로 4"), ("디아블로 3", None),
+                            ("패스 오브 엑자일 2", None), ("롤토체스", None), ("모르는 게임", None), ("", None)):
+            self.assertEqual(find_game(typed), name, typed)
+
+    def test_search(self) -> None:
+        tips, missing = search_tips("리그 오브 레전드", "롤 와드는 언제 박아?")
+        self.assertIn("와드", tips[0])
+        self.assertNotIn("와드는", missing)
+        self.assertEqual(search_tips("리그 오브 레전드", "요네")[0], [])
+        tips, missing = search_tips("리그 오브 레전드", "요네 라인전")
+        self.assertTrue(tips)
+        self.assertEqual(missing, ["요네"])
+        self.assertEqual(len(search_tips("도타 2", "꿀팁 알려줘")[0]), 3)
+
+    def test_tool(self) -> None:
+        current = ""
+        tools = GameTools(lambda: current)
+
+        def ask(**arguments):
+            return tools.execute("search_game_tips", arguments)
+
+        self.assertIn("물어보세요", ask(topic="와드")["error"])
+        self.assertEqual(ask(topic="롤 와드")["game"], "리그 오브 레전드")
+        current = "도타 2"
+        self.assertEqual(ask(game=None, topic="와드")["game"], "도타 2")
+        self.assertEqual(ask(game="지금 하는 게임")["game"], "도타 2")
+        self.assertFalse(ask(game="테트리스")["ok"])  # not the current game's tips
+        self.assertFalse(ask(game="롤", topic="요네")["ok"])
+        self.assertIn("요네", ask(game="롤", topic="요네 라인전")["unknown"])
+        current = "내가 추가한 게임"
+        self.assertFalse(ask()["ok"])
+
+    def test_picker_uses_all_before_repeating(self) -> None:
+        picker = TipPicker(random.Random(1))
+        tips = {tip.text for tip in TIPS["도타 2"].start}
+        self.assertEqual({picker.pick("도타 2", "start") for _ in tips}, tips)
+        self.assertIn(picker.pick("도타 2", "start"), tips)
+        self.assertEqual(picker.pick("내 게임", "end"), "")
 
 
 class ProcessesTest(unittest.TestCase):

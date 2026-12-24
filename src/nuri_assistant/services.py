@@ -14,7 +14,7 @@ from .companion import CompanionSettings, ConversationStore, ToolBox
 from .companion.affection import AffectionStore
 from .focus import FocusLog, FocusTimer, FocusTools
 from .fun import FunTools
-from .games import GameStore
+from .games import GameStore, GameTools, GameTracker
 from .memo import MemoStore, MemoTools
 from .paths import HISTORY_DB, MEMORY_DB
 from .pricewatch import NaverShopping, PriceChecker, PriceTools, WatchStore
@@ -69,6 +69,7 @@ class Services:
         self.affection = AffectionStore(db)
         self.memos = MemoStore(db)
         self.games = GameStore(db)
+        self.game_tracker = GameTracker()
         self.history = HistoryStore(app_dir / HISTORY_DB.name)
         self.toolbox = ToolBox([
             ScheduleTools(self.schedule),
@@ -78,4 +79,5 @@ class Services:
             FileTools(self.history, lambda: rename_options(settings())),
             MemoTools(self.memos),
             FunTools(lambda: settings().persona_id),
+            GameTools(lambda: self.game_tracker.recent.name if self.game_tracker.recent else ""),
         ])

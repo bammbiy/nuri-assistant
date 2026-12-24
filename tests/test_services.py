@@ -16,7 +16,7 @@ class ServicesTest(unittest.TestCase):
             services = Services(Path(tmp), lambda: settings)
 
             names = {spec["function"]["name"] for spec in services.toolbox.specs}
-            self.assertTrue({"add_event", "add_todo", "add_price_watch", "start_focus_timer"} <= names)
+            self.assertTrue({"add_event", "add_todo", "add_price_watch", "start_focus_timer", "search_game_tips"} <= names)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["companion.sqlite3", "history.sqlite3"])
 
             # Price sources follow the settings as they change at runtime.

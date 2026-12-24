@@ -123,15 +123,18 @@ def presence_line(persona: Persona, kind: str, minutes: int) -> tuple[str, str]:
     return persona.drink_water, "neutral"
 
 
-def game_line(persona: Persona, kind: str, game: str, minutes: int) -> tuple[str, str]:
+def game_line(persona: Persona, kind: str, game: str, minutes: int, tip: str = "") -> tuple[str, str]:
     """(text, expression) for a game: "start" (minutes played yesterday), "long" (this session), "end" (today)."""
 
     if kind == "start":
-        if minutes >= GAME_AGAIN_MIN:
-            return persona.game_again.format(game=game, minutes=duration_text(minutes)), "surprised"
-        return persona.game_start.format(game=game), "happy"
-    line, expression = (persona.game_long, "thinking") if kind == "long" else (persona.game_end, "happy")
-    return line.format(game=game, minutes=duration_text(minutes)), expression
+        again = minutes >= GAME_AGAIN_MIN
+        line, expression = (persona.game_again, "surprised") if again else (persona.game_start, "happy")
+    else:
+        line, expression = (persona.game_long, "thinking") if kind == "long" else (persona.game_end, "happy")
+    text = line.format(game=game, minutes=duration_text(minutes))
+    if tip:
+        text += "\n" + (persona.game_tip if kind == "start" else persona.game_review).format(tip=tip)
+    return text, expression
 
 
 def with_weather(briefing: tuple[str, str] | None, weather: str | None) -> tuple[str, str] | None:

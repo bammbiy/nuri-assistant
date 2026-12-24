@@ -159,7 +159,9 @@ class UiSmokeTest(unittest.TestCase):
 
         app.talk = lambda *_args: self.fail("talk() loads the local model during a game")
         play(1)
-        self.assertEqual(len(said), 1)  # hello
+        self.assertEqual(len(said), 1)  # hello and a tip
+        self.assertIn("\n", said[0])
+        self.assertEqual(app.toolbox.execute("search_game_tips", {"topic": "와드"})["game"], "도타 2")
         app._fullscreen = True
         play(31)
         self.assertEqual(len(said), 1)
@@ -169,6 +171,7 @@ class UiSmokeTest(unittest.TestCase):
         app._fullscreen, app.settings = True, replace(app.settings, game_over_fullscreen=True)
         play(29)
         self.assertIn("1시간", said[-1])
+        self.assertNotIn("\n", said[-1])
         app._fullscreen, app.talk = False, app.say
         for _ in range(7):
             now += timedelta(seconds=10)

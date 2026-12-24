@@ -74,6 +74,8 @@ class RoutineSettingsWindow(Dialog):
         self._section(body, "게임")
         self.game_watch = tk.BooleanVar(value=settings.game_watch)
         checkbox(body, "게임을 알아보고 말 걸기, 한 시간 기록하기", self.game_watch).pack(fill="x")
+        self.game_tips = tk.BooleanVar(value=settings.game_tips)
+        checkbox(body, "시작할 때와 끝났을 때 게임 팁도 하나씩 말하기", self.game_tips).pack(fill="x")
         self.game_nag = self._row(body, "게임 잔소리", str(settings.game_nag_minutes), "분마다 (0이면 끔)", width=5)
         self.game_over = tk.BooleanVar(value=settings.game_over_fullscreen)
         checkbox(body, "잔소리는 전체 화면 게임 위로도 잠깐(10초) 나오기", self.game_over).pack(fill="x")
@@ -184,6 +186,7 @@ class RoutineSettingsWindow(Dialog):
                 break_reminder_minutes=self._minutes(self.rest, "쉬는 시간 알림"),
                 water_reminder_minutes=self._minutes(self.water, "물 마시기 알림"),
                 game_watch=self.game_watch.get(),
+                game_tips=self.game_tips.get(),
                 game_nag_minutes=self._minutes(self.game_nag, "게임 잔소리"),
                 game_over_fullscreen=self.game_over.get(),
                 clipboard_watch=self.clipboard.get(),

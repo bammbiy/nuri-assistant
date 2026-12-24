@@ -21,6 +21,7 @@ class GameTracker:
 
     def __init__(self) -> None:
         self.game: Game | None = None
+        self.recent: Game | None = None  # the game now, or the last one after it ended
         self._seconds = 0.0  # played in this session
         self._unsaved = 0.0
         self._nags = 0
@@ -59,7 +60,7 @@ class GameTracker:
             elif self._unsaved >= SAVE_EVERY_S:
                 events.append(self._take_played())
         if self.game is None and active is not None:
-            self.game = active
+            self.game = self.recent = active
             self._seconds = self._unsaved = 0.0
             self._nags = 0
             self._last_present = now

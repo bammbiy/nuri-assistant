@@ -70,6 +70,7 @@ class CompanionSettings:
     # Games (Windows, program names only): lines at the start and end, a nudge every N minutes (0 = off),
     # and whether that nudge may come up over a full-screen game for a few seconds.
     game_watch: bool = True
+    game_tips: bool = True  # add a general tip to the start and end lines
     game_nag_minutes: int = 120
     game_over_fullscreen: bool = False
     privacy_shown: bool = False

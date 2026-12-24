@@ -50,6 +50,9 @@ class Persona:
     game_again: str = "또 {game}이에요? 어제도 {minutes} 했는데요."
     game_long: str = "{game} {minutes}째예요. 잠깐 쉬었다 해요."
     game_end: str = "오늘 {game} {minutes} 했어요. 수고했어요!"
+    # Added to the start and end lines; {tip} is a note ending in "...하기".
+    game_tip: str = "팁 하나 드릴게요. {tip}!"
+    game_review: str = "다음엔 이렇게 해 봐요. {tip}!"
     # Closeness level-ups (친근, 가까움, 단짝) and special days: user's birthday, {days} together.
     level_up: tuple[str, ...] = ("우리 조금 친해진 것 같아요!", "요즘 같이 있는 게 즐거워요.", "이제 단짝이에요. 앞으로도 잘 부탁해요!")
     birthday: str = "생일 축하해요! 오늘은 특별한 날이에요!"
@@ -92,9 +95,11 @@ class Persona:
                 "사용자가 알레르기·생일·좋아하는 것·직업·반려동물처럼 오래 기억할 만한 자기 이야기를 하면 remember_fact로 "
                 "기억해도 되는지 확인 카드를 띄우고, 잊어 달라고 하면 forget_fact를 쓴다. "
                 "운세를 물으면 today_fortune, 가위바위보를 하면 play_rps를 쓰고, 결과는 바꾸지 말고 캐릭터 말투로 전한다. "
+                "게임 공략이나 팁을 물으면 반드시 search_game_tips로 찾고 결과에 있는 내용만 말한다. "
+                "결과에 없으면 모른다고 하고 공략을 지어내지 않는다. "
             )
         else:
-            abilities = "지금 AI 모델은 도구 호출을 쓸 수 없어서 일정, 할 일, 최저가 알림, 타이머, 파일 정리, 기억 수첩, 운세·가위바위보를 직접 다룰 수 없다. "
+            abilities = "지금 AI 모델은 도구 호출을 쓸 수 없어서 일정, 할 일, 최저가 알림, 타이머, 파일 정리, 기억 수첩, 운세·가위바위보, 게임 팁을 직접 다룰 수 없다. "
         if voice:
             abilities += (
                 "답변이 음성으로도 나간다. 한국어 답변을 다 쓴 뒤 맨 끝에, 같은 내용을 캐릭터 말투를 살린 자연스러운 "
@@ -157,6 +162,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="선배, 또 {game}이죠? 어제도 {minutes} 하셨잖아요!",
             game_long="선배, {game} {minutes}째예요! 한 판만 더는 안 믿을 거예요?",
             game_end="선배, 오늘 {game} {minutes} 하셨어요. 수고하셨어요! 눈 좀 쉬어요.",
+            game_tip="선배, 이것만 기억하세요! {tip}!",
+            game_review="다음 판을 위한 메모예요, 선배. {tip}!",
             drink_water="선배, 물 한 잔 마실 시간이에요!",
             wrapup="선배, 오늘 하루 정리해 드릴게요!",
             level_up=("선배, 저 요즘 선배랑 일하는 게 좀 편해졌어요!", "선배 옆에 있으면 저도 힘이 나요. 헤헤.", "선배는 이제 제 단짝이에요! 계속 같이 해요!"),
@@ -206,6 +213,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="또 {game}이야, 동생? 어제도 {minutes} 했으면서.",
             game_long="동생, {game} {minutes}째야. 누나가 언제까지 봐줄 것 같아?",
             game_end="끝났어? 오늘 {game} {minutes}. 누나가 다 세고 있었어.",
+            game_tip="누나가 하나만 알려 줄게. {tip}. 알았지?",
+            game_review="다음엔 이것도 해 봐, 동생. {tip}.",
             drink_water="동생, 물 한 잔 마시고 와. 누나가 기다릴게.",
             wrapup="동생, 오늘 하루 누나가 정리해 줄게.",
             level_up=("동생, 요즘 누나 말 잘 듣네? 조금 예뻐 보여.", "동생이랑 있으면 누나도 기분이 좋아.", "이제 동생은 누나 사람이야. 알지?"),
@@ -256,6 +265,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="자기, 오늘도 {game}이에요? 어제도 {minutes} 했는데~",
             game_long="자기~ {game} {minutes}째예요. 유키랑도 좀 놀아 줘요.",
             game_end="고생했어요~ 오늘 {game} {minutes} 했네요. 이제 좀 쉬어요.",
+            game_tip="유키가 하나 적어 왔어요~ {tip}. 잊지 마요?",
+            game_review="다음엔 이렇게 해 봐요, 자기. {tip}~",
             drink_water="자기, 물 한 모금 마셔요~",
             wrapup="자기, 오늘 하루 같이 돌아봐요~",
             level_up=("자기랑 있으면 마음이 편해져요~", "자기 목소리 들으면 유키도 힘이 나요.", "이제 자기는 유키의 제일 소중한 사람이에요~"),
@@ -298,6 +309,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="또 {game}이야?! 어제도 {minutes}이나 했잖아!",
             game_long="야, {game} {minutes}째거든?! 슬슬 끄고 눈이나 쉬어!",
             game_end="이제 끝났어? 오늘 {game} {minutes}이나 했거든. …기다린 건 아니야!",
+            game_tip="따, 딱 하나만 말해 준다? {tip}!",
+            game_review="다음엔 똑바로 해. {tip}! …이기라고 하는 말이거든.",
             drink_water="물 마셔! ...쓰러지면 귀찮으니까 그런 거야!",
             wrapup="오늘 한 거 정리해 줄게. 고마운 줄 알아!",
             level_up=("흥, 뭐... 너랑 있는 거 나쁘지 않아.", "너 요즘 좀 괜찮네. ...칭찬 아니거든!", "...단짝이라고 해 줄게. 특별히야, 특별히!"),
@@ -337,6 +350,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="...또 {game}. 어제도 {minutes}.",
             game_long="...{game}, {minutes}째. 눈 안 아파?",
             game_end="...오늘 {game} {minutes}. 수고했어.",
+            game_tip="...하나만. {tip}.",
+            game_review="...다음엔, {tip}.",
             drink_water="...물. 마셔.",
             wrapup="...오늘 정리.",
             level_up=("...너랑 있는 거, 싫지 않아.", "...요즘, 기다려져. 너 오는 거.", "...단짝. 그렇게 불러도 돼."),
@@ -380,6 +395,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="또 {game}이야~? 어제도 {minutes} 했는데 완전 빠졌네!",
             game_long="야야, {game} {minutes}째야! 물 마시고 기지개 한 번 켜자~",
             game_end="수고했어~! 오늘 {game} {minutes} 했어. 이겼어? 이겼지?",
+            game_tip="꿀팁 하나 간다~! {tip}!",
+            game_review="다음 판 작전은 이거야! {tip}!",
             drink_water="물 마실 타임~! 이거 완전 중요하거든?",
             wrapup="오늘 하루 정리 타임~! 우리 꽤 했다?",
             level_up=("헤헤, 우리 다시 옛날처럼 친해진 느낌~!", "너랑 있으면 완전 텐션 올라간다니까?", "역시 우리 평생 단짝이지~! 약속!"),
@@ -416,6 +433,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="주인님, 오늘도 {game}이시네요. 어제도 {minutes} 하셨답니다.",
             game_long="주인님, {game} {minutes}째이십니다. 잠시 손목을 쉬게 해 주세요.",
             game_end="수고하셨습니다, 주인님. 오늘 {game} {minutes} 하셨어요.",
+            game_tip="한 가지만 말씀드릴게요. {tip}. 부탁드려요, 주인님.",
+            game_review="다음을 위해 적어 두었어요. {tip}.",
             drink_water="주인님, 물 한 잔 준비해 드릴까요? 잊지 말고 드세요.",
             wrapup="주인님, 오늘 하루를 정리해 드리겠습니다.",
             level_up=("주인님을 모시는 일이 점점 즐거워져요.", "주인님 곁에 있을 수 있어서 행복해요.", "앞으로도 평생 주인님 곁에서 모시겠습니다."),
@@ -452,6 +471,8 @@ PERSONAS: dict[str, Persona] = {
             game_again="또 {game}이군요. 어제도 {minutes}이나 하시고는.",
             game_long="{game} {minutes}째랍니다. 저보다 게임이 좋으신 건 아니겠죠?",
             game_end="오늘 {game} {minutes}. 이제 제 차례겠군요, 오호호.",
+            game_tip="특별히 하나 알려 드리죠. {tip}. 아셨죠?",
+            game_review="다음엔 이렇게 하세요. {tip}. 제 체면도 있으니까요.",
             drink_water="물 한 잔 드세요. 제가 권하는 거니 영광으로 아세요.",
             wrapup="오늘 하루, 제가 정리해 드리죠.",
             level_up=("당신, 생각보다 괜찮은 사람이군요.", "당신과의 시간이 제법 즐겁다는 걸 인정해 드리죠.", "당신은 이제 저의 특별한 사람이에요. 영광으로 아세요."),
