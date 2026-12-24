@@ -12,7 +12,8 @@ simulate() returns one dict per frame:
     turn, nod, tilt     head, about -1..1 (right / down / toward the right shoulder)
     lean, shift, hop    body, about -1..1 (tilt / sideways / up)
     gaze_x, gaze_y      eyes, -1..1 (right / down)
-    open                eyelids, 1 open .. 0 closed
+    brow                eyebrows, 1 raised .. -1 lowered
+    open                eyelids, 1 open .. 0 closed (poses set "droop", 0 awake .. 1 shut)
     chest, neck         breath 0..1, the head's copy a little later
     hair, ahoge         sideways lag of each chain link behind its root, in eye distances
     bob                 the same up and down, one number
@@ -51,16 +52,37 @@ MOTIONS = {
         (1.0, dict(turn=-0.65, tilt=-0.5, nod=0.1, gaze_x=-0.8, lean=-0.5, shift=-0.5)),
         (2.9, dict(turn=-0.5, tilt=-0.7, nod=-0.15, gaze_x=-0.1, lean=-0.6, shift=-0.5)),
         (4.4, dict(turn=0.55, tilt=0.45, nod=0.25, gaze_x=0.6, gaze_y=0.2, lean=0.5, shift=0.5)),
-        (6.0, dict(turn=0.65, tilt=0.75, nod=-0.2, gaze_x=0.2, gaze_y=-0.4, lean=0.7, shift=0.6)),
+        (6.0, dict(turn=0.65, tilt=0.75, nod=-0.2, gaze_x=0.2, gaze_y=-0.4, lean=0.7, shift=0.6, brow=0.5)),
         (7.3, dict(turn=0.05, tilt=0.1, nod=0.2)),
         (8.3, REST))),
+    # Idle variations, to be mixed in now and then so that the loop is not noticed.
+    "look": dict(seconds=6.5, blinks=(0.55, 2.5, 4.4), poses=(  # something over there? back to you
+        (0.0, REST),
+        (0.6, dict(turn=-1.05, tilt=-0.15, nod=0.05, gaze_x=-1.0, lean=-0.4, shift=-0.3)),
+        (1.6, dict(turn=-1.1, tilt=-0.35, nod=-0.25, gaze_x=-0.9, gaze_y=-0.6, lean=-0.5, shift=-0.3, brow=0.7)),
+        (2.5, dict(turn=1.05, tilt=0.2, nod=0.1, gaze_x=1.0, lean=0.4, shift=0.3)),
+        (3.5, dict(turn=1.0, tilt=0.5, nod=0.3, gaze_x=0.8, gaze_y=0.5, lean=0.5, shift=0.3, brow=-0.2)),
+        (4.4, dict(turn=0.05, tilt=0.3, nod=0.1, brow=0.4)), (5.2, REST))),
+    "hum": dict(seconds=7, blinks=(), faces=((0.3, "happy"), (4.6, "neutral")), poses=(  # swaying to a tune
+        (0.0, REST), *((0.5 + 0.5 * i, dict(tilt=side * 0.85, lean=side * 0.75, shift=side * 0.55, nod=0.12,
+                                            brow=0.3)) for i, side in enumerate((1, -1) * 4)), (4.5, REST)),
+        marks=((0.7, 2.2, "note"), (2.0, 3.5, "note"), (3.2, 4.5, "note"))),
+    "yawn": dict(seconds=6.4, blinks=(4.05, 4.4), poses=(
+        (0.0, REST), (0.3, dict(droop=0.45, nod=0.35, tilt=0.25)),
+        (1.1, dict(droop=1.0, nod=-0.85, tilt=0.35, hop=0.25, lean=0.2, brow=0.9)),
+        (2.6, dict(droop=0.6, nod=0.6, tilt=0.4, hop=-0.25, brow=-0.1)),
+        (3.5, dict(droop=0.4, nod=0.75, tilt=0.3, hop=-0.2)), (4.05, dict(nod=0.1, brow=0.5)), (4.7, REST)),
+        speech=((1.1, "u A ~ ~ ~ ~ ~ ~ ~ ~ o u"),)),
+    "bow": dict(seconds=4.2, blinks=(2.0,), poses=(  # a small bow with the eyes closed
+        (0.0, REST), (0.2, dict(nod=-0.3, hop=0.1)), (0.5, dict(nod=1.7, hop=-1.0, droop=1.0)),
+        (1.5, dict(nod=1.6, hop=-0.95, droop=1.0)), (1.95, dict(nod=-0.1, tilt=0.35, brow=0.4)), (2.9, REST))),
     "nod": dict(seconds=3, blinks=(0.3,), poses=(
         (0.0, REST), (0.2, dict(nod=-0.35)), (0.42, dict(nod=1.0, hop=-0.15)), (0.72, dict(nod=-0.1)),
         (0.98, dict(nod=0.75, hop=-0.1)), (1.3, REST))),
     "tilt": dict(seconds=4.4, blinks=(0.25, 2.35), poses=(
         (0.0, REST),
-        (0.25, dict(tilt=1.35, turn=0.35, nod=0.1, gaze_x=-0.3, gaze_y=-0.3, lean=0.6, shift=0.4)),
-        (1.4, dict(tilt=1.5, turn=0.3, nod=-0.1, gaze_y=-0.5, lean=0.7, shift=0.4)),
+        (0.25, dict(tilt=1.35, turn=0.35, nod=0.1, gaze_x=-0.3, gaze_y=-0.3, lean=0.6, shift=0.4, brow=0.8)),
+        (1.4, dict(tilt=1.5, turn=0.3, nod=-0.1, gaze_y=-0.5, lean=0.7, shift=0.4, brow=0.6)),
         (2.3, REST))),
     "shake": dict(seconds=3, blinks=(0.2,), poses=(
         (0.0, REST), (0.2, dict(turn=-0.9, nod=0.2, lean=-0.2)), (0.5, dict(turn=0.95, nod=0.2, lean=0.2)),
@@ -86,8 +108,8 @@ MOTIONS = {
         (2.5, dict(tilt=0.7, turn=0.3, nod=0.2, lean=0.3)), (3.4, REST)),
         speech=((0.7, "u n ~ ~ ~"), (2.1, "o ~ i o ~")), marks=((0.6, 3.3, "question"),)),
     "surprised": dict(seconds=4, blinks=(1.75,), faces=((0.1, "surprised"), (2.5, "neutral")), poses=(  # "e! hontou?"
-        (0.0, REST), (0.15, dict(hop=-0.6, nod=0.4)), (0.32, dict(hop=0.7, nod=-0.8, lean=-0.2)),
-        (0.6, dict(hop=0.0, nod=-0.6)), (1.4, dict(nod=0.25, tilt=0.3, turn=0.2)), (2.5, REST)),
+        (0.0, REST), (0.15, dict(hop=-0.6, nod=0.4)), (0.32, dict(hop=0.7, nod=-0.8, lean=-0.2, brow=1.0)),
+        (0.6, dict(hop=0.0, nod=-0.6, brow=0.8)), (1.4, dict(nod=0.25, tilt=0.3, turn=0.2, brow=0.3)), (2.5, REST)),
         speech=((0.35, "e ~ ~ ~"), (1.4, "o n o ~")), marks=((0.25, 1.4, "exclaim"),)),
     "sad": dict(seconds=5.6, blinks=(2.3,), faces=((0.3, "sad"), (4.0, "neutral")), shiver=0.5, poses=(  # "gomen nasai..."
         (0.0, REST), (0.35, dict(nod=0.9, tilt=-0.4, gaze_y=0.5, hop=-0.3)),
@@ -97,7 +119,7 @@ MOTIONS = {
     "angry": dict(seconds=5.6, blinks=(1.0,), faces=((0.15, "angry"), (4.0, "neutral")), poses=(  # "mou! shiranai!" hmph
         (0.0, REST), (0.2, dict(nod=0.5, hop=-0.4)), (0.45, dict(nod=-0.2, hop=0.5, turn=0.2)),
         (0.7, dict(turn=-0.6, nod=0.5, tilt=-0.2, hop=-0.1)), (1.0, dict(turn=0.6, nod=0.5, tilt=0.2)),
-        (1.3, dict(turn=-0.5, nod=0.4, hop=-0.2)), (1.65, dict(nod=0.7, hop=-0.3)),
+        (1.3, dict(turn=-0.5, nod=0.4, hop=-0.2)), (1.65, dict(nod=0.7, hop=-0.3, brow=-0.6)),
         (2.0, dict(turn=1.2, nod=-0.7, tilt=-0.6, gaze_x=0.6, lean=-0.4, puff=1.0)),
         (2.9, dict(turn=1.1, nod=-0.5, tilt=-0.5, gaze_x=-0.9, lean=-0.4, puff=1.0)), (3.9, REST)),
         speech=((0.4, "o ~ u . i a a i"),), marks=((0.35, 3.7, "anger"),)),
@@ -107,8 +129,9 @@ MOTIONS = {
         (2.6, dict(turn=0.3, nod=0.7, tilt=0.5, gaze_y=0.3, lean=0.3)), (3.8, REST)),
         speech=((0.7, "a . a o ~ . . a i a o ~"),), marks=((0.5, 1.9, "steam"), (1.7, 3.2, "steam"))),
 }
-POSED = ("turn", "nod", "tilt", "gaze_x", "gaze_y", "lean", "shift", "hop", "puff")
-QUICK = ("hop", "puff")  # legs push at once instead of trailing behind the head
+POSED = ("turn", "nod", "tilt", "gaze_x", "gaze_y", "lean", "shift", "hop", "puff", "brow", "droop")
+QUICK = ("hop", "puff", "brow", "droop")  # legs push at once instead of trailing behind the head
+STRESS = dict(nod=0.22, brow=0.55)  # open vowels carry the head and the brows along
 
 
 # Expressions change behind closed lids, the way rigs hide a swap.
@@ -117,7 +140,8 @@ FACE_FORM = {"neutral": 0.5, "happy": 1.0, "thinking": -0.2, "surprised": 0.1, "
              "shy": -0.35}
 # Mouth (width, height) for the five Japanese vowels and n; consonants are too short to draw.
 VOWELS = {"a": (0.34, 0.27), "i": (0.35, 0.085), "u": (0.16, 0.11), "e": (0.31, 0.16), "o": (0.21, 0.20),
-          "n": (0.18, 0.0), ".": (0.20, 0.0)}
+          "n": (0.18, 0.0), "A": (0.31, 0.36),  # "A" is a yawn
+          ".": (0.20, 0.0)}
 MORA = 0.13          # seconds per letter of a speech line; "~" holds the vowel before it
 MOUTH = (32.0, 0.85)
 
@@ -222,6 +246,8 @@ def simulate(name="idle", fps=30, energy=1.0, mirror=False, lag_limit=LAG):
     frames, count = [], round(seconds * fps)
     for step in range(-loops * steps, steps):
         now = (step % steps) * STEP
+        speaking, width, height = mouth_at(now + 0.03, spoken)  # lips are shaped ahead of the sound
+        stress = min(height / VOWELS["a"][1], 1)
         if step >= 0 and len(frames) < count and step * STEP >= len(frames) / fps - 1e-9:
             frames.append(None)  # filled below, after this step
         value = {}
@@ -230,11 +256,11 @@ def simulate(name="idle", fps=30, energy=1.0, mirror=False, lag_limit=LAG):
                 goal, spring = target(poses, key, now + EYE_LEAD, 0.12), EYES
             else:
                 wander = 0.0 if key in QUICK else 0.07 * drift(now, seconds, i * 1.7)
-                goal = (target(poses, key, now, 0.2 if key in QUICK else MOVE) + wander) * energy
+                goal = target(poses, key, now, 0.2 if key in QUICK else MOVE) + wander + STRESS.get(key, 0) * stress
+                goal *= 1 if key == "droop" else energy
                 spring = BODY if key in ("lean", "shift") else (14.0, 0.7) if key in QUICK else HEAD
-            sign = 1 if key in ("nod", "gaze_y", "hop", "puff") else side
+            sign = 1 if key in ("nod", "gaze_y", *QUICK) else side
             value[key] = springs[key].pull(goal * sign, spring)
-        speaking, width, height = mouth_at(now + 0.03, spoken)  # lips are shaped ahead of the sound
         talking.pull(speaking, MOUTH)
         wide.pull(width, MOUTH)
         tall.pull(height * (0.8 + 0.2 * energy), MOUTH)
@@ -258,6 +284,7 @@ def simulate(name="idle", fps=30, energy=1.0, mirror=False, lag_limit=LAG):
             marks = [(mark, now - start, end - now) for start, end, mark in motion.get("marks", ()) if start <= now < end]
             frames[-1] = dict(value, face=(before, after, change), form=form, marks=marks,
                               speak=min(max(talking.value, 0.0), 1.0), width=wide.value, height=max(tall.value, 0.0),
-                              open=min(eyelid(now, blinks), eyelid(now, swaps, SWAP_SHUT)), chest=breath(now, period),
+                              open=min(eyelid(now, blinks), eyelid(now, swaps, SWAP_SHUT),
+                                       min(max(1 - value["droop"], 0.0), 1.0)), chest=breath(now, period),
                               neck=breath(now - 0.25, period), hair=chain[0], ahoge=chain[1], bob=bob.value - height)
     return frames

@@ -15,13 +15,16 @@ from build_frames import ASSETS, CHARACTERS, EXPRESSION_ORDER
 MOUTH = (0.0, 0.62)       # usual place of the mouth, in eye distances from between the eyes
 # Hands cover the chin in these shy panels: only eyes and blush are used, the mouth is drawn.
 HANDS_UP = {("nuri", "shy"), ("sera", "shy"), ("akane", "shy")}
-# Panels whose eyes are already closed (smiling arcs) or, for Sakura thinking, drawn too far from
-# the usual place for lids: no blinking, no gaze.
-SHUT = {("nuri", "happy"), ("sera", "happy"), ("yuki", "happy"), ("sakura", "happy"), ("reika", "happy"),
-        ("sakura", "thinking")}
+# Panels whose eyes are already closed (smiling arcs): no blinking, no gaze.
+SHUT = {("nuri", "happy"), ("sera", "happy"), ("yuki", "happy"), ("sakura", "happy"), ("reika", "happy")}
 # Panels drawn with a tilted head, turned upright by this many degrees so that lids and mouth
 # fit (the motion tilts the head instead).
 TILTED = {("sakura", "thinking"): 10, ("nuri", "thinking"): 5}
+# Panels whose eyes sit beside the usual place: moved by this much, in eye distances.
+NUDGED = {("sakura", "thinking"): (-0.17, -0.05)}
+# Eyes and brows borrowed from another panel. Akane's shy panel has pinpoint pupils in blank
+# eyes, a gag face that looks eerie once it moves; her blush is kept.
+EYES_FROM = {("akane", "shy"): "sad"}
 # Corners of the closed drawn mouth: 1 smile .. -1 frown.
 FORM = {"neutral": 0.5, "happy": 1.0, "thinking": -0.2, "surprised": 0.1, "sad": -0.6, "angry": -0.7, "shy": -0.35}
 
@@ -39,12 +42,13 @@ def panel(name, expression, size, mid, dist):
     own = sheet["dist"][expression] if isinstance(sheet["dist"], dict) else sheet["dist"]
     scale, dx, dy = sheet.get("adjust", {}).get(expression, (1, 0, 0))  # dx, dy in output px
     unit = dist / config["eye_px"]
+    nudge_x, nudge_y = NUDGED.get((name, expression), (0, 0))
     k = dist / own * scale
     (x0, x1), (y0, y1) = sheet["columns"][index % 3], sheet["rows"][index // 3]
     picture = np.array(Image.open(ASSETS / name / sheet["sheet"]).convert("RGB"))[y0:y1, x0:x1]
     eye_x, eye_y = sheet["mids"][expression][0] - x0, sheet["mids"][expression][1] - y0
     move = cv2.getRotationMatrix2D((eye_x, eye_y), -TILTED.get((name, expression), 0), k)
-    move[:, 2] += (mid[0] + dx * unit - eye_x, mid[1] + dy * unit - eye_y)
+    move[:, 2] += (mid[0] + dx * unit + nudge_x * dist - eye_x, mid[1] + dy * unit + nudge_y * dist - eye_y)
     return cv2.warpAffine(picture, move, size, flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
 
 
@@ -53,7 +57,7 @@ def is_skin(pixels):
     return (r - b > 6) & (r >= g) & ((r + g + b) / 3 > 165)
 
 
-def face_mask(bust, face, mid, dist):
+def face_mask(bust, face, mid, dist, nudge=0):
     """Inside of the face: an oval over bangs and eyes, below them the skin inside both jaw lines."""
     x, y = from_eyes(bust.shape, mid, dist)
     oval = (x / 0.92) ** 2 + ((y - 0.2) / 0.78) ** 2 < 1
@@ -64,13 +68,19 @@ def face_mask(bust, face, mid, dist):
         own = ndimage.binary_fill_holes(ndimage.binary_closing(own, iterations=4))
         skin = skin & ndimage.binary_erosion(own, iterations=6)
     inside = (oval & (y <= 0.3)) | (skin & (y > 0.2) & (y < 0.84))
+    if nudge:  # the panel's side hair came along into the cheek
+        inside &= ~((-np.sign(nudge) * x > 0.45) & (y > 0.17))
     return cv2.GaussianBlur(inside.astype(np.float32), (0, 0), 3.5)
 
 
 def express(bust, name, expression, mid, dist):
     """The bust with another expression on its face (RGBA array)."""
     face = panel(name, expression, bust.shape[1::-1], mid, dist)
-    mask = face_mask(bust, face, mid, dist)
+    if (name, expression) in EYES_FROM:
+        eyes = panel(name, EYES_FROM[name, expression], bust.shape[1::-1], mid, dist)
+        above = np.clip((0.22 - from_eyes(bust.shape, mid, dist)[1]) / 0.12, 0, 1)[..., None]
+        face = (face * (1 - above) + eyes * above).astype(np.uint8)
+    mask = face_mask(bust, face, mid, dist, NUDGED.get((name, expression), (0,))[0])
     if (name, expression) in HANDS_UP:
         fade = np.clip((0.56 - from_eyes(bust.shape, mid, dist)[1]) / 0.22, 0, 1)
         mask = mask * fade * fade * (3 - 2 * fade)

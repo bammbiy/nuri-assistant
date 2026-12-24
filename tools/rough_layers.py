@@ -11,8 +11,10 @@ tools/faces.py) and puppet.json with the eye and mouth positions.
 """
 import argparse
 import json
+import warnings
 from pathlib import Path
 
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 from rembg import new_session, remove
@@ -66,6 +68,23 @@ LINE = 3      # half thickness of the line, kept with the body
 LIDS = {"akane": (0.24, 11), "shizuku": (0.24, 9)}
 LID = (0.1, 3)
 FACE_LID = (0.14, 5)  # expression panels are not measured one by one, so their lids are larger
+# Where the side hair begins beside each eye, in px of the cropped bust (left eye, right eye):
+# lids stop there, and lash tips drawn across the hair are painted over. Sera's do not reach it.
+TEMPLES = {
+    "nuri": (((339, 310), (344, 350), (350, 382)), ((566, 310), (566, 340), (563, 365), (555, 392))),
+    "yuki": (((294, 300), (294, 330), (296, 355), (299, 370), (303, 383)),
+             ((551, 300), (551, 335), (549, 352), (548, 367), (544, 380), (538, 395))),
+    "akane": (((312, 310), (312, 330), (314, 350), (317, 365), (322, 380), (325, 387)),
+              ((541, 310), (539, 340), (538, 352), (536, 365), (532, 380), (530, 388))),
+    "shizuku": (((290, 310), (291, 340), (294, 353), (296, 368), (299, 382)),
+                ((540, 310), (539, 340), (538, 355), (536, 368), (533, 382))),
+    "hinata": (((312, 310), (313, 340), (315, 355), (318, 370), (321, 387)),
+               ((563, 320), (563, 345), (562, 360), (560, 375), (557, 390))),
+    "sakura": (((299, 310), (301, 340), (303, 358), (306, 372), (307, 378)),
+               ((553, 310), (552, 335), (551, 355), (549, 372), (545, 387))),
+    "reika": (((313, 310), (314, 340), (316, 358), (319, 373), (322, 388)),
+              ((570, 310), (569, 345), (567, 360), (565, 375), (562, 388))),
+}
 EDGE = 9      # ... but not this close to the background (wide puffed sleeves need more)
 UNDER = 26    # hair continued behind the body, so swaying opens no gap
 
@@ -95,13 +114,29 @@ def snap(points, dark):
     return [tuple(p) for p in spots[np.arange(len(path)), pick[::-1]]]
 
 
-def close_eyes(image, eyes, skin, lid=LID):
+def inpaint(pixels, mask):
+    """Replace the masked pixels with what surrounds them."""
+    mask = ndimage.binary_dilation(mask, iterations=1).astype(np.uint8)
+    pixels[..., :3] = cv2.inpaint(pixels[..., :3].clip(0, 255).astype(np.uint8), mask, 4, cv2.INPAINT_TELEA)
+
+
+def close_eyes(image, eyes, skin, lid=LID, temples=None):
     """Closed eyes for a slow blink: lids shaded from the skin around them and one tapered
     lash line in the color of the open lashes, which the lid covers completely.
 
     build_frames.blink() fills with one color and leaves the upper lashes up; that is fine for
     a two-frame blink of the small frames but shows once the lids are seen moving.
     """
+    start = int(min(eye[2] for eye in eyes)) - 80
+    if start > 0:  # work on the rows around the eyes only: the rest does not change
+        stop = min(image.height, int(max(eye[3] for eye in eyes)) + 80)
+        shift = lambda points: [(x, y - start) for x, y in points]
+        band = close_eyes(image.crop((0, start, image.width, stop)),
+                          [(x0, x1, y0 - start, y1 - start) for x0, x1, y0, y1 in eyes], skin, lid,
+                          temples and [shift(side) for side in temples])
+        out = image.copy()
+        out.paste(band, (0, start))
+        return out
     pixels = np.array(image).astype(float)
     rows, cols = np.mgrid[0:pixels.shape[0], 0:pixels.shape[1]]
     out = pixels.copy()
@@ -109,8 +144,34 @@ def close_eyes(image, eyes, skin, lid=LID):
     for x0, x1, y0, y1 in eyes:
         cx, half, tall = (x0 + x1) / 2, (x1 - x0) / 2, y1 - y0
         top, bottom = y0 - lid[0] * tall, y1 + 0.1 * tall
-        across, down = (cols - cx) / (half + lid[1]), (rows - (top + bottom) / 2) / ((bottom - top) / 2)
+        outer = 1 if cx > middle else -1
+        reach, face_side = half + lid[1], np.ones(rows.shape)
+        if temples:
+            points = np.array(temples[int(cx > middle)], float)
+            beyond = outer * (cols - np.interp(rows, points[:, 1], points[:, 0]))  # px into the hair
+            face_side = np.clip(-beyond - 0.5, 0, 1)
+            corner = abs(np.interp((top + bottom) / 2, points[:, 1], points[:, 0]) - cx) + 6
+            reach = np.where(outer * (cols - cx) > 0, max(corner, reach), reach)
+            # Lash tips across the hair: darker than the rest of their column.
+            tips = (beyond > 1.5) & (beyond < 16) & (rows > top - 4) & (rows < bottom + 4)
+            light = pixels[..., :3].mean(-1)
+            strip = np.where(tips, light, np.nan)
+            with np.errstate(all="ignore"), warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # columns outside the strip are empty
+                tips &= light < np.nanmedian(strip, 0) - 14
+            inpaint(out, tips)
+            # The hair's outline ran under the lashes: draw it again where they were.
+            y = np.arange(int(top) - 4, int(bottom) + 5)
+            x = ndimage.gaussian_filter1d(np.interp(y, points[:, 1], points[:, 0]), 5, mode="nearest")
+            spots = np.stack([y, np.interp(y, points[:, 1], points[:, 0]).round().astype(int)])
+            near = pixels[spots[0][:, None], spots[1][:, None] + np.arange(-2, 3), :3]
+            line = np.median(near[np.arange(len(y)), near.mean(-1).argmin(1)], 0)
+            outline = 0.95 * np.clip(2.2 - np.abs(cols[y] - x[:, None]), 0, 1)
+            outline = outline * np.clip(np.minimum(y - y[0], y[-1] - y) / 4, 0, 1)[:, None]
+            redrawn = (y, outline[..., None], line)
+        across, down = (cols - cx) / reach, (rows - (top + bottom) / 2) / ((bottom - top) / 2)
         cover = ndimage.gaussian_filter((across ** 2 + np.abs(down) ** 2.4 < 1).astype(float), 1.6)[..., None]
+        cover = cover * face_side[..., None]
         below = pixels[int(bottom) + 3:int(bottom) + 8, int(cx - half / 2):int(cx + half / 2), :3].reshape(-1, 3)
         cheek = np.median(below[below.mean(1) > 190], 0) if (below.mean(1) > 190).any() else skin
         depth = np.clip((rows - top) / (bottom - top), 0, 1)[..., None]
@@ -119,7 +180,6 @@ def close_eyes(image, eyes, skin, lid=LID):
         # Lash line: along t from the inner to the outer corner, thickest past the middle.
         box = pixels[int(y0) - 4:int(y0 + tall / 3), int(x0):int(x1), :3].reshape(-1, 3)
         dark = np.median(box[box.mean(1) <= np.percentile(box.mean(1), 12)], 0)
-        outer = 1 if cx > middle else -1
         big = Image.new("L", (image.width * 2, 4 * int(tall)), 0)
         t = np.linspace(-1, 1, 60)
         line_x = cx + outer * t * (half - 1)
@@ -134,10 +194,21 @@ def close_eyes(image, eyes, skin, lid=LID):
             a, b = line_x[i], line_y[i] - y0 + tall / 2
             draw.polygon([((a - 3) * 2, b * 2), ((a + 3) * 2, b * 2),
                           ((a + outer * reach * 1.3 * half) * 2, (b + reach * tall) * 2)], fill=255)
+        # Specks of the open lashes left just outside the lid. Bangs and the crease are larger.
+        around = (np.abs(cols - cx) < half + 14) & (rows > top - 14) & (rows < bottom + 8) & (face_side > 0)
+        specks, count = ndimage.label((np.abs(out[..., :3] - skin).max(-1) > 45) & around)
+        for i in range(1, count + 1):
+            blob = specks == i
+            if blob.sum() < 60 and (cover[..., 0][ndimage.binary_dilation(blob, iterations=3)] > 0.05).any():
+                inpaint(out, blob)
         ink = np.zeros(pixels.shape[:2])
         small = np.array(big.resize((image.width, big.height // 2), Image.LANCZOS)) / 255
         start = int(y0 - tall / 2)
         ink[start:start + small.shape[0]] = small
+        ink = ink * face_side
+        if temples:
+            y, outline, line = redrawn
+            out[y, :, :3] = out[y, :, :3] * (1 - outline) + line * outline
         out[..., :3] = out[..., :3] * (1 - ink[..., None]) + dark * ink[..., None]
     out[..., 3] = pixels[..., 3]
     return Image.fromarray(out.clip(0, 255).astype(np.uint8))
@@ -209,9 +280,10 @@ def split(name, out, session):
         body(quiet).save(out / f"{stem}_quiet.png")
         if (name, face) not in SHUT:
             lid = LIDS.get(name, LID if face == "neutral" else FACE_LID)
-            body(close_eyes(Image.fromarray(picture), eyes, skin, lid)).save(out / f"{stem}_blink.png")
+            body(close_eyes(Image.fromarray(picture), eyes, skin, lid, TEMPLES.get(name))).save(out / f"{stem}_blink.png")
     energy, mirror = MOODS[name]
-    facts = dict(eyes=(mid_x, mid_y, dist), sway=outline.get("sway"), energy=energy, mirror=mirror, lag=outline.get("lag"), mouths=mouths)
+    facts = dict(eyes=(mid_x, mid_y, dist), sway=outline.get("sway"), energy=energy, mirror=mirror, lag=outline.get("lag"),
+                 eye_boxes=eyes, mouths=mouths)
     (out / "puppet.json").write_text(json.dumps(facts, indent=1), encoding="utf-8")
     print(f"python tools/puppet.py {out} out/{name} --motion all")
 

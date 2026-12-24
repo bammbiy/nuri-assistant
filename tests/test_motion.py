@@ -1,6 +1,7 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = str(Path(__file__).resolve().parents[1] / "tools")
 sys.path.insert(0, TOOLS)
@@ -71,6 +72,19 @@ class MotionTests(unittest.TestCase):
         self.assertGreater(max(frame["height"] for frame in talk), 0.2)
         self.assertLess(min(frame["height"] for frame in talk[15:60]), 0.03)  # shut in the pause
         self.assertEqual(max(frame["height"] for frame in self.frames["idle"]), 0)
+
+    def test_open_vowels_carry_head_and_brows(self):
+        still = dict(motion.MOTIONS["talk"], speech=())
+        with mock.patch.dict(motion.MOTIONS, still=still):
+            silent = motion.simulate("still")
+        extra = [frame["brow"] - other["brow"] for frame, other in zip(self.frames["talk"], silent)]
+        self.assertGreater(max(extra), 0.2)
+        self.assertAlmostEqual(extra[0], 0, places=3)
+
+    def test_yawn_shuts_the_eyes_while_the_mouth_is_widest(self):
+        widest = max(self.frames["yawn"], key=lambda frame: frame["height"])
+        self.assertGreater(widest["height"], 0.3)
+        self.assertLess(widest["open"], 0.15)
 
     def test_mirror_and_energy(self):
         plain = self.frames["tilt"][40]

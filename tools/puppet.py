@@ -141,6 +141,9 @@ def displacement(tag, x, y, pose, flat, sway=SWAY):
         fringe = np.exp(-(x / 0.95) ** 2 - ((y + 0.62) / 0.3) ** 2)
         dx = dx + 0.6 * pose["hair"][0] * fringe
         dy = dy + 0.25 * pose["bob"] * fringe
+    # Brows, drawn on the same layer as the skin and bangs around them.
+    brows = np.exp(-((np.abs(x) - 0.5) / 0.42) ** 2 - ((y + 0.42) / 0.2) ** 2)
+    dy = dy - 0.05 * pose["brow"] * brows * (tag in ("whole", "eyebrow"))
     # Cheeks blow up, and the chin follows the jaw while speaking.
     cheeks = np.exp(-((np.abs(x) - 0.62) / 0.3) ** 2 - ((y - 0.55) / 0.28) ** 2)
     dx = dx + 0.085 * pose["puff"] * np.sign(x) * cheeks
@@ -180,14 +183,19 @@ def warp(image, dx, dy):
     return sample(a, rows - dy, cols - dx)
 
 
-def eye_boxes(image, closed):
-    """Where the closed-eye picture differs: (soft mask, [(x0, x1, y0, y1), ...])."""
+def eye_boxes(image, closed, known=None):
+    """Where the closed-eye picture differs: (soft mask, [(x0, x1, y0, y1), ...]).
+
+    known: measured boxes from puppet.json, better than those found here (stray lash tips count too)."""
     changed = np.abs(np.array(image).astype(int) - np.array(closed)).max(-1) > 6
     labels, count = ndimage.label(ndimage.binary_closing(changed, iterations=3))
     sizes = ndimage.sum(changed, labels, range(1, count + 1))
     found = ndimage.find_objects(labels)
     boxes = [(found[i][1].start, found[i][1].stop, found[i][0].start, found[i][0].stop)
              for i in np.argsort(sizes)[-2:]]
+    if known:
+        boxes = [(round(x0 - 3), round(x1 + 3), round(y0 - 0.1 * (y1 - y0)), round(y1 + 0.1 * (y1 - y0)))
+                 for x0, x1, y0, y1 in known]
     solid = ndimage.binary_fill_holes(ndimage.binary_dilation(changed, iterations=2))
     return ndimage.gaussian_filter(solid.astype(np.float32), 1.5), boxes
 
@@ -195,18 +203,21 @@ def eye_boxes(image, closed):
 def draw_eyes(image, closed, mask, boxes, pose, dist):
     """Move the irises inside a flat picture and bring the lids down.
 
-    The open eye is squashed toward its lower lid over the closed picture, which is what the
-    lid of a rigged model looks like halfway."""
+    The upper lashes slide down over the closed picture and hide the top of the iris; the lower
+    half of the eye stays where it is, as on a rigged model."""
     lids = pose["open"]
     if lids < 0.12:
         return closed
     opened, shut = np.array(image).astype(np.float32), np.array(closed).astype(np.float32)
     for x0, x1, y0, y1 in boxes:
-        pad = 6
-        area = np.s_[y0 - pad:y1 + pad, x0 - pad:x1 + pad]
+        pad, corner = 6, 22  # the outer corner's lashes reach across the side hair
+        left = x0 + x1 < sum(box[0] + box[1] for box in boxes) / len(boxes)
+        area = np.s_[y0 - pad:y1 + pad, x0 - (corner if left else pad):x1 + (pad if left else corner)]
         rows, cols = np.mgrid[area].astype(np.float32)
         lid = y0 + 0.86 * (y1 - y0)
-        rows = lid + (rows - lid) / lids
+        upper = lid + (y0 - lid) * lids  # where the top of the eye is now
+        down = (rows - upper) / ((lid - y0) * lids)
+        rows = rows - (upper - y0) * (1 - smooth(down, min(0.3 / lids, 0.6), 1))
         r = ((cols - (x0 + x1) / 2) / ((x1 - x0) / 2)) ** 2 + ((rows - (y0 + y1) / 2) / ((y1 - y0) / 2)) ** 2
         pull = np.clip(1 - r, 0, None) ** 1.5 * dist
         moved = sample(opened, rows - pose["gaze_y"] * GAZE[1] * pull, cols - pose["gaze_x"] * GAZE[0] * pull)
@@ -309,10 +320,11 @@ def load(source, eyes=None, sway=None):
             image = image.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
         return image and image.crop((0, 0, size[0], keep))
 
+    known = [[v * ratio for v in box] for box in facts.get("eye_boxes", ())]
     layers = [(tag, fit(image), fit(closed)) for tag, image, closed in layers]
-    lids = [eye_boxes(image, closed) if closed else None for _, image, closed in layers]
+    lids = [eye_boxes(image, closed, known) if closed else None for _, image, closed in layers]
     faces = {name: [fit(image) for image in images] for name, images in faces.items()}
-    faces = {name: (image, closed, quiet, eye_boxes(image, closed) if closed else None)
+    faces = {name: (image, closed, quiet, eye_boxes(image, closed, known) if closed else None)
              for name, (image, closed, quiet) in faces.items()}
     return (layers, eyes, tuple(sway or facts.get("sway") or SWAY), lids, faces, facts.get("mouths", {})), facts
 
