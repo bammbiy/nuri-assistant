@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 from rembg import new_session, remove
 from scipy import ndimage
 
-from build_frames import ASSETS, CHARACTERS, blink, harden, largest
+from build_frames import ASSETS, CHARACTERS, harden, largest
 
 # Outline of the body (shoulder, sleeve, front curls) where hair passes behind it, from the
 # neck outward and down, in px of the cropped bust. The path snaps to the dark line nearby.
@@ -49,11 +49,19 @@ OUTLINES = {
         right=((625, 497), (636, 525), (622, 552), (632, 572), (629, 600), (660, 615), (685, 640), (697, 670),
                (710, 705))),
 }
+# How lively each one moves (puppet.py --energy), by personality; "mirror" starts to the other side.
+MOODS = {"nuri": (1.0, False), "sera": (0.85, True), "yuki": (0.8, False), "akane": (1.1, True),
+         "shizuku": (0.65, False), "hinata": (1.25, True), "sakura": (0.95, False), "reika": (0.9, True)}
 # Background left between strands of light hair, removed the way build_frames.py does for dark hair.
 HAZY = ("yuki", "shizuku")
 HAZE = dict(floor=60, gain=1.35, haze_lum=95)
 REACH = 6     # how far the path may move to find the line, px
 LINE = 3      # half thickness of the line, kept with the body
+# How far lids reach above (in eye heights) and beside (px) the eye boxes, to cover the upper
+# lashes. Akane's and Shizuku's boxes start below their thick lashes.
+LIDS = {"akane": (0.24, 11), "shizuku": (0.24, 9)}
+LID = (0.1, 3)
+EDGE = 18     # ... but not this close to the background
 UNDER = 26    # hair continued behind the body, so swaying opens no gap
 
 
@@ -80,6 +88,56 @@ def snap(points, dark):
     for step in reversed(back):
         pick.append(int(step[pick[-1]]))
     return [tuple(p) for p in spots[np.arange(len(path)), pick[::-1]]]
+
+
+def close_eyes(image, eyes, bridge, lid=LID):
+    """Closed eyes for a slow blink: lids shaded from the skin around them and one tapered
+    lash line in the color of the open lashes, which the lid covers completely.
+
+    build_frames.blink() fills with one color and leaves the upper lashes up; that is fine for
+    a two-frame blink of the small frames but shows once the lids are seen moving.
+    """
+    pixels = np.array(image).astype(float)
+    x, y = bridge
+    skin = np.median(pixels[y - 3:y + 4, x - 3:x + 4, :3].reshape(-1, 3), 0)
+    rows, cols = np.mgrid[0:pixels.shape[0], 0:pixels.shape[1]]
+    out = pixels.copy()
+    middle = sum(eye[0] + eye[1] for eye in eyes) / len(eyes) / 2
+    for x0, x1, y0, y1 in eyes:
+        cx, half, tall = (x0 + x1) / 2, (x1 - x0) / 2, y1 - y0
+        top, bottom = y0 - lid[0] * tall, y1 + 0.1 * tall
+        across, down = (cols - cx) / (half + lid[1]), (rows - (top + bottom) / 2) / ((bottom - top) / 2)
+        cover = ndimage.gaussian_filter((across ** 2 + np.abs(down) ** 2.4 < 1).astype(float), 1.6)[..., None]
+        below = pixels[int(bottom) + 3:int(bottom) + 8, int(cx - half / 2):int(cx + half / 2), :3].reshape(-1, 3)
+        cheek = np.median(below[below.mean(1) > 190], 0) if (below.mean(1) > 190).any() else skin
+        depth = np.clip((rows - top) / (bottom - top), 0, 1)[..., None]
+        shade = 1 - np.array([0.01, 0.035, 0.03]) * np.exp(-((depth - 0.2) / 0.2) ** 2)  # warm, not gray
+        out[..., :3] = out[..., :3] * (1 - cover) + (skin * (1 - depth) + cheek * depth) * shade * cover
+        # Lash line: along t from the inner to the outer corner, thickest past the middle.
+        box = pixels[int(y0) - 4:int(y0 + tall / 3), int(x0):int(x1), :3].reshape(-1, 3)
+        dark = np.median(box[box.mean(1) <= np.percentile(box.mean(1), 12)], 0)
+        outer = 1 if cx > middle else -1
+        big = Image.new("L", (image.width * 2, 4 * int(tall)), 0)
+        t = np.linspace(-1, 1, 60)
+        line_x = cx + outer * t * (half - 1)
+        line_y = y0 + tall * (0.86 - 0.2 * np.abs(t) ** 2.2 - 0.04 * t)
+        thick = 1.0 + 3.0 * np.clip(1 - ((t - 0.25) / 1.3) ** 2, 0, 1)
+        above = [(a * 2, (b - w - y0 + tall / 2) * 2) for a, b, w in zip(line_x, line_y, thick)]
+        under = [(a * 2, (b + w * 0.35 - y0 + tall / 2) * 2) for a, b, w in zip(line_x, line_y, thick)]
+        draw = ImageDraw.Draw(big)
+        draw.polygon(above + under[::-1], fill=255)
+        for at, reach in ((0.62, 0.13), (0.82, 0.16)):  # two short lashes near the outer corner
+            i = int((at + 1) / 2 * 59)
+            a, b = line_x[i], line_y[i] - y0 + tall / 2
+            draw.polygon([((a - 3) * 2, b * 2), ((a + 3) * 2, b * 2),
+                          ((a + outer * reach * 1.3 * half) * 2, (b + reach * tall) * 2)], fill=255)
+        ink = np.zeros(pixels.shape[:2])
+        small = np.array(big.resize((image.width, big.height // 2), Image.LANCZOS)) / 255
+        start = int(y0 - tall / 2)
+        ink[start:start + small.shape[0]] = small
+        out[..., :3] = out[..., :3] * (1 - ink[..., None]) + dark * ink[..., None]
+    out[..., 3] = pixels[..., 3]
+    return Image.fromarray(out.clip(0, 255).astype(np.uint8))
 
 
 def split(name, out, session):
@@ -116,6 +174,8 @@ def split(name, out, session):
     gap, (near_y, near_x) = ndimage.distance_transform_edt(~solid, return_indices=True)
     under = ~behind & (gap < UNDER) & (pixels[..., 3] > 200)
     under[: int(top)] = False
+    # Not beside open background: swinging outward, it would peek out past a sleeve.
+    under &= ndimage.distance_transform_edt(pixels[..., 3] > 40) > EDGE
     hair = pixels.copy()
     hair[under] = pixels[near_y[under], near_x[under]]
     hair[..., 3] = np.where(behind | under, hair[..., 3], 0)
@@ -125,19 +185,16 @@ def split(name, out, session):
         rest[..., 3] = np.where(behind, 0, rest[..., 3])
         return Image.fromarray(rest)
 
-    scale = dist / config["eye_px"]  # lash width and feather are given in output px
     eyes = [(x0 - ox, x1 - ox, y0 - oy, y1 - oy) for x0, x1, y0, y1 in base["blink"]]
-    # Skin around the eyes gives natural lids, but Nuri's pale hair would tint the sample.
-    skin = "ring"
-    if name == "nuri":
-        skin = tuple(int(v) for v in np.array(sheet)[base["skin"][1] - oy, base["skin"][0] - ox]) + (255,)
-    closed = blink(image, eyes, skin, base.get("lash", 2.2) * scale, base.get("feather", 1.2) * scale)
+    closed = close_eyes(image, eyes, (round(mid_x), round(mid_y + 0.05 * dist)), LIDS.get(name, LID))
 
     out.mkdir(parents=True, exist_ok=True)
     Image.fromarray(hair).save(out / "00 back hair.png")
     body(image).save(out / "01 whole.png")
     body(closed).save(out / "01 whole_blink.png")
     sway = " --sway {} {}".format(*outline["sway"]) if "sway" in outline else ""
+    energy, mirror = MOODS[name]
+    sway += f" --energy {energy}" + " --mirror" * mirror
     print(f"python tools/puppet.py {out} out/{name} --eyes {mid_x:g} {mid_y:g} {dist:g}{sway}")
 
 

@@ -3,6 +3,7 @@
 pillow
 numpy
 scipy
+opencv-python-headless
 rembg
 onnxruntime
 psd-tools

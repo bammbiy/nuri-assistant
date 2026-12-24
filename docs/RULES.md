@@ -58,7 +58,8 @@ assets/characters/<id>/        상반신 프레임 405×344 + 원본 시트 2장
 assets/characters/<id>/full/   전신 프레임 405×480
 tools/build_frames.py          원본 시트 → 정렬된 프레임 (캐릭터별 좌표는 CHARACTERS 설정, 의존성은 tools/requirements-frames.txt)
 tools/rough_layers.py          시험용: 캐릭터 시트 → 뒷머리/나머지 2장 레이어(어깨 윤곽 좌표는 OUTLINES). puppet.py에 넣음
-tools/puppet.py                시험용: 레이어 PSD(See-through)나 PNG 레이어 폴더 → 2.5D 대기 동작 프레임·미리보기 (앱 연결 전)
+tools/puppet.py                시험용: 레이어 PSD(See-through)나 PNG 레이어 폴더 → 2.5D 프레임·미리보기(`--motion idle|nod|tilt|shake|bounce|all`, 30fps). 그림을 구부리는 일만 함 (앱 연결 전)
+tools/motion.py                시험용: 2.5D 동작 데이터와 계산(자세 표 → 용수철 → 머리카락 진자). 표준 라이브러리만 씀. 새 동작은 MOTIONS에 추가하고 쉬는 자세로 시작·끝나게(tests/test_motion.py가 확인)
 tools/key_alpha.py             프레임 알파를 0/255로 (Windows 투명 창의 검은 테두리 방지, 여러 번 돌려도 같음)
 research_notes/                웹 조사 작업 메모 (git 제외), reports/ 조사 보고서
 .claude/agents/                서브 에이전트: searcher·helper(Haiku), worker·reviewer(Sonnet), expert(Opus). 분담은 CLAUDE.md

@@ -1,0 +1,58 @@
+import sys
+import unittest
+from pathlib import Path
+
+TOOLS = str(Path(__file__).resolve().parents[1] / "tools")
+sys.path.insert(0, TOOLS)
+import motion  # noqa: E402
+
+sys.path.remove(TOOLS)
+
+
+def biggest_gap(one, other):
+    gap = 0.0
+    for key, value in one.items():
+        pairs = zip(value, other[key]) if isinstance(value, list) else [(value, other[key])]
+        gap = max([gap] + [abs(a - b) for a, b in pairs])
+    return gap
+
+
+class MotionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.frames = {name: motion.simulate(name) for name in motion.MOTIONS}
+
+    def test_frame_counts(self):
+        for name, frames in self.frames.items():
+            self.assertEqual(len(frames), round(motion.MOTIONS[name]["seconds"] * 30), name)
+            self.assertNotIn(None, frames)
+
+    def test_any_motion_can_follow_any_other(self):
+        start = self.frames["idle"][0]
+        for name, frames in self.frames.items():
+            self.assertLess(biggest_gap(frames[0], start), 0.03, name)
+            self.assertLess(biggest_gap(frames[-1], start), 0.08, name)
+
+    def test_blink_closes_fully_and_opens_slower(self):
+        lids = [frame["open"] for frame in self.frames["idle"]]
+        self.assertEqual(max(lids), 1.0)
+        shut = min(range(30, 45), key=lids.__getitem__)
+        self.assertLess(lids[shut], 0.05)
+        self.assertTrue(any(0.1 < value < 0.9 for value in lids[shut:shut + 8]))
+
+    def test_body_follows_the_head(self):
+        def halfway(key):  # frame at which the big turn at 4.4 s crosses the middle
+            return next(i for i in range(132, 200) if self.frames["idle"][i][key] > 0)
+        self.assertLess(halfway("gaze_x"), halfway("turn"))
+        self.assertLess(halfway("turn"), halfway("lean"))
+
+    def test_mirror_and_energy(self):
+        plain = self.frames["tilt"][40]
+        mirrored = motion.simulate("tilt", mirror=True)[40]
+        self.assertAlmostEqual(plain["tilt"], -mirrored["tilt"])
+        self.assertAlmostEqual(plain["nod"], mirrored["nod"])
+        self.assertLess(motion.simulate("tilt", energy=0.5)[40]["tilt"], plain["tilt"])
+
+
+if __name__ == "__main__":
+    unittest.main()
