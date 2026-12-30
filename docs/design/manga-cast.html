@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>비서마다 다른 컷</title></head><body>
+<script src="manga.js"></script><script src="cast.js"></script>
+<script>
+document.body.style.width='1868px';
+const add=(t,list,w,h,f)=>{document.body.insertAdjacentHTML('beforeend',`<section id="${t}" style="width:1868px">${list.map(i=>`<svg width="${w}" height="${h}">${f(i)}</svg>`).join('')}</section>`)};
+add('c1',Object.keys(KIT),440,530,todoWin);
+add('c2',['nuri','akane','shizuku','sakura'],440,600,planWin);
+add('c3',['sera','yuki','hinata','reika'],440,600,priceWin);
+</script></body></html>

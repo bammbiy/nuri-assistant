@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>움직이는 시안</title></head><body>
+<svg id="v" width="900" height="640"></svg>
+<script src="manga.js"></script><script src="cast.js"></script>
+<script>
+// Everything moves in 12 steps a second, the way animation is shot "on twos"; Tk can keep up with that.
+document.body.style.cssText='padding:0;width:900px;background:#aeb6bd;display:block';
+const FPS=12,LEN=10,cl=v=>Math.max(0,Math.min(1,v)),seg=(t,a,d)=>cl((t-a)/d),out=q=>1-(1-q)**3,back=q=>q>=1?1:1+2.6*(q-1)**3+1.6*(q-1)**2,mix=(a,b,q)=>a+(b-a)*q;
+const pop=(s,x,y,k,rot=0)=>k<=0?'':`<g transform="translate(${x} ${y}) rotate(${rot}) scale(${k}) translate(${-x} ${-y})">${s}</g>`;
+const at=(s,x,y)=>`<g transform="translate(${x} ${y})">${s}</g>`;
+const cursor=(x,y,down)=>pop(poly([[x,y],[x,y+22],[x+5.5,y+17],[x+9.5,y+26],[x+14,y+24],[x+10,y+15.5],[x+17,y+15]],PAPER,INK,2),x,y,down?.82:1.1);
+const key=(t,ks)=>{for(let i=1;i<ks.length;i++)if(t<ks[i][0]){const q=out(seg(t,ks[i-1][0],ks[i][0]-ks[i-1][0]));return[mix(ks[i-1][1],ks[i][1],q),mix(ks[i-1][2],ks[i][2],q)]}return ks.at(-1).slice(1)};
+// Scene 1: panels slam in, an item is ticked off, the assistant reacts
+function sceneTodo(t){const C=SPOT.nuri,off=[[0,-160,0],[-460,0,.12],[460,0,.3],[-460,0,.5],[460,0,.62]];
+ const g=(i,s)=>{const q=back(seg(t,.15+off[i][2],.34));return q<=0?'':`<g transform="translate(${off[i][0]*(1-q)} ${off[i][1]*(1-q)})">${s}</g>`};
+ const shake=t>1&&t<1.3?(Math.round(t*12)%2?4:-3):0,done=t>3,tick=seg(t,3,.3);
+ seed=t<2?100+Math.floor(t*12/2):107;
+ const w=todoWin('nuri',{g,mood:t<.9?'neutral':done?'happy':'surprised',tick:tick||0,sfxg:s=>pop(s,348,190,t<.95?0:mix(2.6,1,out(seg(t,.95,.2)))),stampg:s=>pop(s,384,506,t<3.45?0:mix(3,1,out(seg(t,3.45,.2))),mix(-25,0,seg(t,3.45,.2)))});
+ const b1=back(seg(t,1.2,.25))*(1-seg(t,2.85,.12)),b2=back(seg(t,3.15,.28)),bob=Math.sin(t*2.4)*1.5,hop=done?-14*Math.abs(Math.sin(seg(t,3.1,.6)*Math.PI*2))*(1-seg(t,3.1,.6)):0;
+ const card=[[6,428],[409,419],[409,510],[6,510]],mood=done?'happy':t>1.2?(t%2.6<.16?'neutral_blink':'neutral'):'neutral';
+ const ch=`<g transform="translate(0 ${bob+hop})"><g filter="url(#cut)">${img('nuri',mood,5,112+30,1)}</g></g>`
+  +pop(balloon(36,18,300,80,[222,136],{root:.3,halo:1,bend:0})+text(186,53,'선배, 세금계산서',{a:'middle',b:1,s:15})+text(186,74,'이틀 지났어요!',{a:'middle',b:1,s:15}),222,136,b1)
+  +pop(balloon(36,18,300,80,[222,134],{root:.3,halo:1,bend:0,kind:'joy'})+text(186,63,'하나 끝! 역시 선배예요!',{a:'middle',b:1,s:15}),222,134,b2)
+  +poly([[6,448],[409,448],[409,486],[6,486]],PAPER,PAPER,8)+poly([[6,448],[409,448],[409,486],[6,486]],PAPER,INK,2)+text(20,472,'누리에게 말하기',{c:GREY});
+ const c=key(t,[[1.7,820,600],[2.8,481,352],[3.6,481,352],[4.4,600,560]]);
+ return at(ch,18,62)+at(w,440+shake,54)+(t>1.7?cursor(c[0],c[1],t>2.9&&t<3.1):'')}
+// Scene 2: choosing another assistant turns her panel from inked page to colour
+const LINE={nuri:'선배, 오늘도 저랑 할 거죠?',akane:'흥, 나로 하는 거야? …잘 골랐네.'},NAME={nuri:['누리','다정한 후배'],akane:['아카네','츤데레'],shizuku:['시즈쿠','쿠데레'],sera:['세라','어른스러운 누나'],hinata:['히나타','백갸루 소꿉친구'],yuki:['유키','나긋나긋한 힐링계'],sakura:['사쿠라','상냥한 메이드'],reika:['레이카','오죠사마']};
+function scenePick(t){const q=back(seg(t,1.3,.4)),ink=out(seg(t,1.35,.45)),on={nuri:1-q,akane:q};let s=poly([[0,0],[880,0],[880,640],[0,640]],PAPER),over='';
+ [['nuri','akane','shizuku','sera'],['hinata','yuki','sakura','reika']].forEach((r,j)=>{const y1=j?338:78,y2=j?590:330;let x=12;r.forEach((id,i)=>{const a=on[id]||0,w=j?214:mix(176,322,a),x1=x,x2=i<3?x+w-6:868,sg=j?-1:1;x+=w+2;
+  const p=[[x1+(i?8*sg:0),y1],[x2+(i<3?8*sg:0),y1],[x2-(i<3?8*sg:0),y2],[x1-(i?8*sg:0),y2]],col=id==='nuri'?1-ink:id==='akane'?ink:0,k=mix(.96,1.02,a),cx=(x1+x2)/2+28*a,cy=y2-114*k,hot=col>.5;
+  seed=50;const base=tone(x1-20,y1,w+50,y2-y1,'#a9a6ab',true)+`<g filter="url(#mono)">${face(id,'neutral',cx,cy,k)}</g>`;
+  const X=mix(x1-90,x2+90,col),colour=col>0?clip([[x1-90,y1-90],[X+40,y1-90],[X-40,y2+10],[x1-90,y2+10]],poly(p,SPOT[id])+focus(cx,cy,130,120,PAPER,70)+face(id,'happy',cx,cy,k)):'';
+  s+=clip(p,poly(p,PAPER)+(col<1?base:'')+colour)+poly(p,'none',INK,hot?4:2);
+  const nx=p[3][0]+8,z=mix(21,30,cl(a)),h=mix(44,58,cl(a)),nw=Math.max(NAME[id][0].length*z*1.04,NAME[id][1].length*12.4)+20;
+  s+=poly([[nx,y2-8-h],[nx+nw,y2-8-h],[nx+nw-5,y2-8],[nx,y2-8]],INK)+text(nx+9,y2-15-h*.33,NAME[id][0],{c:PAPER,s:z,h:1})+text(nx+9,y2-15,NAME[id][1],{c:SPOT[id],s:12,b:1});
+  const up=id==='nuri'?1-seg(t,1.3,.15):id==='akane'?back(seg(t,1.7,.25)):0;if(up>0)over+=clip([[x1,0],[x2,0],[x2,y1+4],[x1,y1+4]],`<g transform="translate(0 ${(1-up)*60})">${face(id,'happy',cx,cy,k)}</g>`)})});
+ const say=(id,bx,tx,k)=>pop(balloon(bx,id==='akane'?17:12,300,id==='akane'?42:48,[tx,54],{root:.5,bend:4,kind:id==='akane'?'angry':'normal'})+text(bx+150,41,LINE[id],{a:'middle',b:1,s:15}),tx,52,k);
+ s+=over+say('nuri',276,232,1-seg(t,1.2,.12))+say('akane',444,404,back(seg(t,1.95,.25)))+check(20,606,0)+text(46,619,'다음부터 바로 시작')+button(738,600,130,30,(q>.5?'아카네와':'누리와')+' 시작',1,q>.5?SPOT.akane:SPOT.nuri);
+ const c=key(t,[[.3,760,560],[1.15,410,240],[1.6,410,240],[2.6,560,470]]);return s+(t>.3?cursor(c[0],c[1],t>1.2&&t<1.4):'')}
+// Scene 3: a price drops to the target
+function scenePrice(t){const hit=t>1.5,id='sakura',C=SPOT[id];seed=9;
+ const v=hit?41900:t<.5?52000:t<1?48900:46300,b=back(seg(t,1.75,.25)),z=hit?1+.18*(1-seg(t,1.5,.25)):1;
+ const p=[[60,84],[840,56],[840,560],[60,584]];
+ return clip(p,poly(p,hit?C:PAPER)+(hit?field(KIT.sakura,40,40,820,560,PAPER)+focus(610,330,250,230,PAPER,90):tone(60,56,780,530,RULE,true))+(hit?face(id,'happy',620,mix(420,350,back(seg(t,1.5,.3))),1.75):`<g filter="url(#mono)">${face(id,'neutral',620,420,1.75)}</g>`))+poly(p,'none',INK,5)
+ +poly([[84,270],[430,270],[416,480],[84,480]],PAPER,INK,4)+text(108,312,'무선 이어폰',{s:20,b:1})+pop(text(106,384,v.toLocaleString('en-US')+'원',{s:66,h:1}),240,360,z)+text(108,424,hit?'목표보다 3,100원 싸요':'목표 45,000원',{s:18,b:1,c:hit?INK:GREY})
+ +pop(button(108,438,100,30,'열기',1,C),158,453,back(seg(t,2,.25)))
+ +pop(balloon(96,112,330,100,[470,236],{root:.5,halo:1,kind:'joy'})+text(261,157,'주인님, 무선 이어폰이',{a:'middle',b:1,s:18})+text(261,183,'41,900원입니다.',{a:'middle',b:1,s:18}),470,236,b)
+ +pop(sfx(560,560,'짜잔!',110,-8,PAPER,INK,16),680,520,t<1.55?0:mix(2.4,1,out(seg(t,1.55,.2))))}
+window.frame=n=>{const t=n/FPS;let s;if(t<4.6)s=sceneTodo(t);else if(t<8)s=at(scenePick(t-4.6),10,0);else s=scenePrice(t-8);
+ // cuts between scenes are an ink wipe
+ for(const c of [4.6,8]){const q=(t-c)/.18;if(Math.abs(q)<1){const x=q<0?mix(1100,-100,1+q):-100,y=q<0?1100:mix(1100,-100,q);s+=poly([[x+60,0],[y+60,0],[y-60,640],[x-60,640]],INK)}}
+ document.getElementById('v').innerHTML=s};
+window.TOTAL=FPS*(LEN+1.4);
+if(!location.hash){const t0=performance.now();setInterval(()=>frame(Math.floor((performance.now()-t0)/1000*FPS)%TOTAL),1000/FPS)}
+</script></body></html>
