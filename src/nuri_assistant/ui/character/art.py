@@ -5,8 +5,6 @@ import tkinter as tk
 from pathlib import Path
 
 ALPHA_CUT = 110  # same cut as tools/key_alpha.py
-FACE_CENTER = (202, 187)  # eye midpoint in every bust frame (tools/build_frames.py EYE_OUT)
-FACE_HALF = 92
 
 
 class CharacterArt:
@@ -20,8 +18,7 @@ class CharacterArt:
         self.master = master
         self.user_dir = user_dir
         self.assets_dir = assets_dir
-        self._images: dict[tuple[Path, tuple[int, int], bool], tk.PhotoImage | None] = {}
-        self._faces: dict[tuple[str, int, str], tk.PhotoImage | None] = {}
+        self._images: dict[tuple[Path, tuple[int, int], bool, bool], tk.PhotoImage | None] = {}
         self._bottoms: dict[str, int] = {}
 
     def art_dirs(self, persona_id: str, full: bool) -> list[Path]:
@@ -68,14 +65,15 @@ class CharacterArt:
         for name in names:
             path = self.image_path(name, persona_id, full)
             if path is not None:
-                image = self.load(path, box, self.hard_edges)
+                image = self.load(path, box, self.hard_edges, paper_edge=True)
                 if image is not None:
                     return image, has_expression
         return None, False
 
-    def load(self, path: Path, box: tuple[int, int], hard_edges: bool = False) -> tk.PhotoImage | None:
-        if (path, box, hard_edges) in self._images:
-            return self._images[(path, box, hard_edges)]
+    def load(self, path: Path, box: tuple[int, int], hard_edges: bool = False, paper_edge: bool = False) -> tk.PhotoImage | None:
+        key = (path, box, hard_edges, paper_edge)
+        if key in self._images:
+            return self._images[key]
         image: tk.PhotoImage | None
         try:
             from PIL import Image, ImageTk  # optional: smoother resizing when Pillow is installed
@@ -84,6 +82,10 @@ class CharacterArt:
             picture.thumbnail(box, Image.LANCZOS)
             if hard_edges:
                 picture.putalpha(picture.getchannel("A").point(lambda value: 255 if value >= ALPHA_CUT else 0))
+            if paper_edge:
+                from .cutout import add_paper_edge
+
+                picture = add_paper_edge(picture)
             image = ImageTk.PhotoImage(picture, master=self.master)
         except ImportError:
             try:
@@ -92,7 +94,7 @@ class CharacterArt:
                 image = None
         except (OSError, ValueError):  # unreadable or broken personal images fall back to the placeholder
             image = None
-        self._images[(path, box, hard_edges)] = image
+        self._images[key] = image
         return image
 
     def content_bottom(self, image: tk.PhotoImage) -> int:
@@ -115,37 +117,6 @@ class CharacterArt:
                     break
             self._bottoms[key] = bottom
         return self._bottoms[key]
-
-    def face(self, persona_id: str, size: int, background: str) -> tk.PhotoImage | None:
-        """Round face icon (MomoTalk style) cut from the neutral bust frame, or None.
-
-        Bust frames put the midpoint between the eyes at FACE_CENTER, so the same square works
-        for every character. Needs Pillow for the round mask; without it the log shows names only.
-        """
-
-        key = (persona_id, size, background)
-        if key in self._faces:
-            return self._faces[key]
-        image = None
-        path = self.image_path("neutral", persona_id, full=False)
-        if path is not None:
-            try:
-                from PIL import Image, ImageDraw, ImageTk
-
-                cx, cy, half = FACE_CENTER[0], FACE_CENTER[1] - 8, FACE_HALF
-                picture = Image.open(path).convert("RGBA").crop((cx - half, cy - half, cx + half, cy + half))
-                tile = Image.new("RGBA", picture.size, background)
-                tile.alpha_composite(picture)
-                scale = 4  # draw the circle large, then shrink: smooth edge on any Tk
-                mask = Image.new("L", (size * scale, size * scale), 0)
-                ImageDraw.Draw(mask).ellipse((0, 0, size * scale - 1, size * scale - 1), fill=255)
-                tile = tile.resize((size, size), Image.LANCZOS)
-                tile.putalpha(mask.resize((size, size), Image.LANCZOS))
-                image = ImageTk.PhotoImage(tile, master=self.master)
-            except (ImportError, OSError, ValueError):
-                image = None
-        self._faces[key] = image
-        return image
 
 
 def _fit_photo(image: tk.PhotoImage, box: tuple[int, int]) -> tk.PhotoImage:

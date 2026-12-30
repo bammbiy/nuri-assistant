@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from rembg import new_session, remove
 from scipy import ndimage
 
-from key_alpha import FADE_ROWS, key_alpha
+from key_alpha import FADE_ROWS, drop_grey, key_alpha
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets" / "characters"
 W, H = 405, 344                   # output frame size
@@ -135,6 +135,7 @@ CHARACTERS = {
                         sad=(1.08, -2, -8), angry=(0.99, 0, -8), shy=(1.135, 3.5, -6)),
             talk=dict(happy=((400, 300), (10, 7)), thinking=((998, 298), (10, 7)), sad=((390, 830), (10, 7))),
         ),
+        grey=dict(angry=(68, 80, 120, 152)),  # sheet background left beside the ponytail
     ),
     "shizuku": dict(
         eye_px=0.767 * 89,
@@ -500,6 +501,8 @@ def build(name, out):
     out.mkdir(parents=True, exist_ok=True)
     cleaned = {frame: clean(img, alpha_fix=config.get("alpha")) for frame, img in frames.items()}
     for frame, img in cleaned.items():
+        if frame in config.get("grey", {}):
+            img = drop_grey(img, config["grey"][frame])
         key_alpha(img, FADE_ROWS).save(out / f"{frame}.png", optimize=True)
     if "full" in config:
         build_full(config, folder, session, cleaned, out)

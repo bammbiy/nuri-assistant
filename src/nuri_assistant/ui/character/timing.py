@@ -15,6 +15,7 @@ from .placeholder import PLACEHOLDER_HEIGHT
 # runtime resampling (which is what made the art look soft, especially without Pillow).
 WIDTH = 415
 CANVAS_HEIGHT = 560
+EDGE = 7  # chat box and confirm card keep this far from the window sides (their paper outline)
 # The chat box appears right under the character, in the strip below CHAR_BOTTOM.
 CHAR_BOTTOM = CANVAS_HEIGHT - CHAT_HEIGHT - 18
 CHAR_TOP = CHAR_BOTTOM - PLACEHOLDER_HEIGHT
@@ -79,6 +80,7 @@ HELD_NOTICE_DELAY_MS = 3500
 HELD_NOTICE_GAP_MS = 4000
 # Pointer travel (px) before a press on the character counts as a drag, not a poke.
 DRAG_THRESHOLD_PX = 4
+CARD_LIFT = 62  # px she steps up while a confirm card is shown, so that it stays below her chin
 CHAT_GAP = 3  # px between the character's bottom and the chat box
 KEEP_ON_TOP_MS = 3000  # re-assert topmost / on-screen
 # Windows keys this exact color out of the window. A near-black key keeps

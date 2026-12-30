@@ -43,15 +43,16 @@ src/nuri_assistant/
 ├── autostart.py 윈도우 시작 때 켜기: HKCU\…\Run의 값 하나(NuriAssistant)만 쓰고 지움, pythonw로 --autostart
 ├── crashlog.py  error.log 기록과 시작 실패 안내창
 ├── screen.py    창 위치 계산: 작업 영역(작업 표시줄 제외)·모든 모니터 영역, 오른쪽 아래 기본 위치
-└── ui/          theme(색·글꼴·공용 위젯·round_rect·draw_pill). ui/__init__은 아무것도 import하지 않음
+├── manga/       만화 원고지 화면의 데이터와 도형(Tk·Pillow 없음): kit(먹·종이 색, 비서별 `KITS` 표), shapes(컷·말풍선·꼬리·무늬·집중선 좌표)
+└── ui/          theme(색·글꼴·공용 위젯·SlantButton·draw_pill), ink(좌표를 Pillow로 3배 크게 그려 줄이는 `Sheet`, Pillow 없으면 단순한 도형), studio(`Studio`: 지금 비서의 색·무늬로 컷·말풍선·효과 글자·얼굴 그림을 만들고 캐시). ui/__init__은 아무것도 import하지 않음
     ├── character/  mascot(캐릭터 창, 앱의 중심: 시작·상태·창 만들기·반복 작업 등록·이벤트 큐),
     │               MascotApp에 섞이는 믹스인: character_mixin(정지 그림·깜박임·표정·말풍선), conversation_mixin(대화 보내기·답변·모델 확인),
     │               card_mixin(확인 카드), puppet_mixin(움직이는 2.5D), calendar_mixin(캘린더 읽기), window_mixin(위치·항상 위·전체 화면·끌기·마우스), routine_mixin(일정 알림·브리핑·하루 정리·
     │               정각·혼잣말·친밀도·자리 비움), watch_mixin(다운로드·복사한 글), game_mixin(게임 한마디·기록), timer_mixin(집중 타이머), voice_mixin(음성),
     │               price_mixin(가격 확인), menu_mixin(메뉴 구성·설정 창·비서 선택·이름·기록), timing(시간·크기 상수),
-    │               art(프레임 찾기·캐시), speech_bubble(말풍선), timer_badge(타이머 배지), chatbox, confirm_card,
+    │               art(프레임 찾기·캐시), cutout(캐릭터 둘레의 종이 테두리), speech_bubble(말풍선), timer_badge(타이머 배지), chatbox, confirm_card,
     │               picker(비서 선택), placeholder(그림 없는 캐릭터)
-    ├── windows/    메뉴에서 여는 파스텔 창: schedule, todo, price(최저가), price_settings, voice_settings,
+    ├── windows/    메뉴에서 여는 창: schedule, todo, price(최저가), price_settings, voice_settings,
     │               conversation_log(대화 기록), memos(기억 수첩), games(게임 기록·게임 추가), ai_settings(모델·Ollama 주소·대화 기억 길이·가벼운 모드), setup_check(준비 확인: Ollama·모델·음성 상태와 모델 받기), focus_dialog(집중 타이머 시간·반복·멈춤),
     │               rename_preview(대화 파일 정리의 전체 목록, 확인 카드 "목록" 버튼),
     │               rename_settings(파일 정리 설정: 이름 형식·기본 매체코드·파일 종류·정리된 파일 건너뛰기),
@@ -140,9 +141,15 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 
 ## UI 관례
 
-- 색과 공용 위젯은 `ui/theme.py` (파스텔 라일락: 배경 `#f6f2fb`, 강조 `#a68ae0`, 글자 `#2f2640`, 오늘/달성 `#3fae94`, 위험 `#e06c8a`). 새 창은 기본 ttk 표 대신 이 톤의 캔버스 카드로 만듭니다(일정·할 일·최저가 창 참고). 삭제는 두 번 눌러야 되게 합니다(`ui/windows/cards.py`의 `CardListWindow`). 색·글꼴은 `theme`에서 가져오고, 일부러 다른 색만 모듈에 따로 둡니다.
-- 말풍선은 **모모톡(블루 아카이브 메신저) 스타일**: 캐릭터 말은 남회색 `MOMO_BUBBLE` 바탕에 흰 글씨, 내 말은 파란 `MOMO_USER`, 머리 위 말풍선의 이름표는 핑크 `MOMO_PINK`(모두 `theme.py`). 대화 기록 창은 동그란 얼굴(`CharacterArt.face`, 상반신 frame의 눈 위치 기준으로 잘라 원형 마스크, Pillow 없으면 이름만)과 이름, 말 차례의 첫 말풍선에만 꼬리. 그 밖의 창(일정·할 일·설정 등)은 파스텔 라일락 그대로.
-- 글꼴은 앱에 같이 들어 있는 **나눔스퀘어라운드**(`assets/fonts/`, OFL 1.1, 블루 아카이브 모모톡 같은 둥근 고딕 느낌, Regular·Bold만). `theme.FONT` 하나만 쓰고 글꼴 이름을 직접 적지 않습니다. Windows는 `AddFontResourceEx(FR_PRIVATE)`로 이 프로세스에만 등록하고(설치 안 함), 실패하면 맑은 고딕. 새 Tk 루트를 만들면 `apply_default_fonts(root)`로 메뉴·대화상자·ttk 글꼴도 맞춥니다. 컨테이너에서 화면을 찍을 때는 `~/.local/share/fonts`에 복사하고 `fc-cache -f`.
+- 화면은 **만화 원고지** 풍입니다(기준 그림은 `docs/design/`, 할 일·일정·최저가는 `manga-cast-*.png`가 최신). 색은 먹 `#1d1a1e`, 종이 `#f4f4f3`, 비서 색 하나뿐이고 `manga/kit.py`와 `ui/theme.py`(`theme.spot()`)에서만 가져옵니다. 위험·기한 지남은 빨강 대신 먹 바탕 집중선 컷(세라는 바탕이 검어서 비서 색). 굵은 선은 말풍선·확인 카드·중요한 컷만, 목록은 가늘게. 망점은 글자 뒤에 깔지 않습니다.
+- 새 창은 ttk 표 대신 `Studio`의 사선 컷으로 만듭니다(`studio_of(위젯)`, 저장소 목록은 `windows/cards.py`의 `CardListWindow`). 삭제는 두 번 눌러야 되게 합니다. 사선·말풍선은 캔버스 도형으로 직접 그리지 않고 `Studio`로 그립니다(Windows Tk는 사선이 계단처럼 보임). 그림은 `ink.show`로 올려야 참조가 남아 사라지지 않습니다. 얼굴 그림은 한 장에 약 5MB라 창을 닫을 때 `studio.forget()`을 부릅니다.
+- 목록 창의 맨 위 컷(제목·입력 줄)은 목록과 같은 캔버스에 있고 태그 `top`으로 스크롤을 따라 제자리에 둡니다(`_pin_top`).
+- 비서별 차이(색·컷 기울기와 간격·컷 모양·무늬·효과 글자·한마디)는 `manga/kit.py`의 `KITS` 한 표에만 적습니다. 무늬와 색은 서로 겹치지 않고 먹 글자와 명암비 4.5를 넘어야 합니다(`tests/test_manga.py`). 앱 대사로 쓰는 것은 `announcements.py`의 `day_line`·`price_text`가 조립합니다.
+- 비서 자리는 창마다 다릅니다: 할 일은 맨 위, 일정은 맨 아래, 최저가는 목표가에 닿은 컷 안.
+- 창 안의 움직임(컷 등장, 말풍선, 체크와 "끝!", 비서 바꾸기)은 1초 12장이고 사용자가 뭔가 했을 때만 나옵니다. 가벼운 모드·"움직이는 그림" 꺼짐·Pillow 없음이면 끕니다(`studio.lively`).
+- 확인 카드가 떠 있는 동안 캐릭터는 `CARD_LIFT`만큼 올라가 얼굴이 가려지지 않습니다(`CharacterMixin._floor`).
+- 말풍선 모양은 표정 태그를 따릅니다(`balloon_kind`): 보통은 둥글게, 기쁨은 구름, 화남은 뾰족, 부끄러움은 점선. 크기는 글자 크기에서 `balloon_size`가 계산합니다. 대화 기록 창은 얼굴 컷과 말풍선으로 그립니다.
+- 글꼴은 앱에 같이 들어 있는 **Pretendard**(본문, Regular·Bold)와 **Black Han Sans**(제목·숫자·효과 글자)입니다(`assets/fonts/`, 둘 다 OFL 1.1, 라이선스 파일 포함). `theme.FONT`와 `theme.HEAD`만 쓰고 글꼴 이름을 직접 적지 않습니다. Windows는 `AddFontResourceEx(FR_PRIVATE)`로 이 프로세스에만 등록하고(설치 안 함), 실패하면 맑은 고딕. 새 Tk 루트를 만들면 `apply_default_fonts(root)`로 메뉴·대화상자·ttk 글꼴도 맞춥니다. 컨테이너에서 화면을 찍을 때는 `~/.local/share/fonts`에 복사하고 `fc-cache -f`.
 - 캐릭터 창 캔버스 겹침 순서: 캐릭터 → 타이머 배지(`timer`) → 말풍선(`bubble`) → 확인 카드(`confirm`) → 채팅창(`chat`). 캐릭터를 다시 그린 뒤 이 순서로 `tag_raise`합니다.
 - 창 위치(`screen.py`, Tk 없음, `tests/test_screen.py`): 처음엔 주 모니터 **작업 영역**(작업 표시줄 제외, Windows `SPI_GETWORKAREA`)의 오른쪽 아래, 가장자리에서 16px. 사용자가 끌어다 놓은 위치는 저장하고, 다음 실행 때 **모든 모니터를 합친 영역**(가상 화면) 안에 80px 이상 보이면 그대로 둡니다(두 번째 모니터 유지). 화면 밖이면(모니터를 뺐을 때 등) 다시 오른쪽 아래로.
 - 항상 위: `-topmost`에 더해 3초마다(`KEEP_ON_TOP_MS`) 다시 걸고 화면 밖으로 사라졌는지 확인합니다(Windows는 전체 화면 앱·다른 항상 위 창 뒤에 맨 위가 풀림). 우리 창(일정·설정 등)이 열려 있거나 끌고 있을 때는 건너뜁니다.
@@ -173,12 +180,12 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 목소리 id는 VOICEVOX 기본값 기준이며 실제 설치본에서 확인 전입니다. 8명 모두 그림이 있어 도형 임시 캐릭터(`ui/character/placeholder.py`)는 이제 그림 파일이 없을 때(개인 폴더만 쓰거나 파일이 빠졌을 때)의 대비용입니다.
 
 캐릭터 추가 절차:
-1. `companion/personas.py`의 `PERSONAS`에 `Persona` 추가 (대사 틀, `voice_id`, 임시 그림 색 포함).
+1. `companion/personas.py`의 `PERSONAS`에 `Persona` 추가 (대사 틀, `voice_id`, 임시 그림 색 포함). `manga/kit.py`의 `KITS`에도 색·무늬·효과 글자를 한 줄 추가(빠지면 테스트가 실패).
 2. 그림: 기본 시트(왼쪽 전신·오른쪽 큰 상반신)와 3×2 표정 시트를 `assets/characters/<id>/`에 두고, `tools/build_frames.py`의 `CHARACTERS`에 좌표를 적습니다. 좌표는 원본을 확대한 좌표 격자 이미지를 보고 손으로 잽니다(눈 사이 중점·거리, 입 중심, 눈 상자, 전신 머리끝·발끝). 업스케일한 시트는 배치가 같으면 기존 좌표에 배율만 곱하면 됩니다. 자세한 규격과 생성 프롬프트는 `assets/characters/README.md`.
 3. 비서 선택 화면에 모든 캐릭터를 나란히 놓고 **그림체가 혼자 다르지 않은지** 먼저 봅니다(선 굵기·채색·눈·얼굴 비율). 다르면 좌표 작업 전에 시트를 다시 뽑습니다(유키 사례).
 4. 프레임 결과를 꼭 검수합니다. 문제는 설정으로 고치고, 손으로 이미지를 고치지 않습니다.
    - **표정끼리 머리 크기·위치:** 눈 사이 거리만으로 맞추면 표정 시트 칸마다 얼굴 크기가 달라 표정을 바꿀 때 머리가 커졌다 작아집니다. 기본 표정의 머리 윤곽을 다른 표정 위에 겹쳐 그려 보고(어니언 스킨), 머리카락 윤곽과 얼굴 피부 영역이 가장 잘 겹치는 배율·이동을 찾아 `expressions["adjust"]`에 (배율, dx, dy)로 넣습니다. 보정 후 표정별 머리 폭 차이는 ±2% 안이어야 합니다.
    - **전신 얼굴:** 전신 `mid`/`dist`는 눈동자 중심을 10배 확대해서 재고, 코·입·턱이 상반신과 같은 배율(눈 사이 거리의 배수)인지 확인합니다. 어긋나면 눈·입만 맞아 보이고 얼굴이 이상해집니다. 붙이는 범위는 `full["face"]`(타원 + 표정별 아래 한계)이고, 그 안에서도 얼굴 피부와 앞머리·눈 띠만 가져옵니다(머리카락·헤드셋 줄·손·소매는 전신 그림 것).
-   - 그 밖에: 이름표 글자는 `rows`로 끊기, 배경 번짐(어두운 머리 둘레 안개, 턱과 머리카락 사이 회색 그림자)은 `alpha`(`haze_lum`), 이미 입을 벌린 기본 표정은 `talk=None`, 전신 주변 잔상은 `full["erase"]`, 홍조 있는 얼굴의 눈 감기는 `skin="lerp"`.
+   - 그 밖에: 이름표 글자는 `rows`로 끊기, 배경 번짐(어두운 머리 둘레 안개, 턱과 머리카락 사이 회색 그림자)은 `alpha`(`haze_lum`), 회색 얼룩은 `grey`(표정별 상자, `drop_grey`), 이미 입을 벌린 기본 표정은 `talk=None`, 전신 주변 잔상은 `full["erase"]`, 홍조 있는 얼굴의 눈 감기는 `skin="lerp"`.
 5. 새 프레임은 `build_frames.py`가 알파를 0/255로 바꿔 저장합니다. 손으로 만든 프레임을 넣었다면 `python tools/key_alpha.py <폴더>`를 돌립니다.
 6. 배경 제거(rembg)는 실행마다 아주 약간 결과가 달라질 수 있으니, 고친 캐릭터의 프레임만 교체합니다.

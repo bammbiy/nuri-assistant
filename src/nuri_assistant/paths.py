@@ -20,6 +20,6 @@ USER_CHARACTERS = APP_DIR / "characters"  # personal art, preferred over the bun
 FROZEN = bool(getattr(sys, "frozen", False))
 _BUNDLE = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) if FROZEN else Path(__file__).resolve().parents[2]
 ASSETS_DIR = _BUNDLE / "assets" / "characters"
-FONTS_DIR = ASSETS_DIR.parent / "fonts"  # bundled UI font (NanumSquareRound, OFL)
+FONTS_DIR = ASSETS_DIR.parent / "fonts"  # bundled UI fonts (Pretendard, Black Han Sans; OFL)
 # What "start with Windows" runs: src/run_nuri.py, or the exe itself when built.
 LAUNCHER = Path(sys.executable) if FROZEN else Path(__file__).resolve().parents[1] / "run_nuri.py"

@@ -34,6 +34,17 @@ def key_alpha(img: Image.Image, fade_rows: int = 0) -> Image.Image:
     return Image.fromarray(a)
 
 
+def drop_grey(img: Image.Image, box: tuple[int, int, int, int]) -> Image.Image:
+    """Remove opaque leftovers of the grey sheet background inside ``box`` (beside coloured hair)."""
+    a = np.array(img.convert("RGBA"))
+    x0, y0, x1, y1 = box
+    part = a[y0:y1, x0:x1]
+    rgb = part[..., :3].astype(int)
+    light = rgb.mean(-1)
+    part[(rgb.max(-1) - rgb.min(-1) < 45) & (light > 85) & (light < 235), 3] = 0
+    return Image.fromarray(a)
+
+
 def convert_folder(folder: Path) -> int:
     count = 0
     for path in sorted(folder.rglob("*.png")):

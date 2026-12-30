@@ -31,7 +31,7 @@ python src/run_nuri.py --autostart  # 윈도우 시작 때 쓰는 실행(비서 
 python -m nuri_assistant [--classic]   # 같은 실행 (src/ 안에서, 또는 pip install -e . 뒤 어디서나. 설치하면 nuri-assistant 명령도 생김)
 pip install -e .[dev]             # 선택: 개발용 설치(ruff). 그림이 assets/에 있어서 편집 설치(-e)만 지원
 python -m unittest discover -s tests                         # 저장소 루트에서 (테스트는 src.nuri_assistant 로 import)
-python -W error::ResourceWarning -m unittest discover -s tests   # SQLite 연결 누수까지 잡기 (현재 346개, tkinter·화면이 없으면 UI 스모크 7개는 건너뜀)
+python -W error::ResourceWarning -m unittest discover -s tests   # SQLite 연결 누수까지 잡기 (현재 361개, tkinter·화면이 없으면 UI 스모크 12개는 건너뜀)
 python -m ruff check src tests tools   # 규칙은 pyproject.toml의 [tool.ruff.lint]
 python tools/build_exe.py         # Windows 실행 파일 묶음(dist/NuriAssistant/, pyinstaller 필요). 빌드 뒤 --selfcheck로 켜지는지 확인
 pip install -r tools/requirements-frames.txt                 # 프레임 생성 도구용 (앱에는 필요 없음)
@@ -50,8 +50,8 @@ python tools/build_frames.py nuri|sera|yuki|akane|shizuku|hinata|sakura|reika [�
 ## 구조 (요약, 상세는 docs/RULES.md "구조")
 
 - `src/run_nuri.py` 진입점, `src/nuri_assistant/app.py`의 `main()`
-- `src/nuri_assistant/`: `companion/`(페르소나·Ollama·대화 루프·도구 라우팅·친밀도), `schedule/`(일정·날짜 해석·캘린더 읽기) `todo/` `focus/` `memo/` `pricewatch/` `weather/` `games/`(게임 알아보기·플레이 시간·팁) `fun/` `pcwatch/` `presence/` `voice/` `puppet/`(움직이는 2.5D)(영역별 저장소·도구·순수 로직), `classic/`(파일 이름 정리 도구), `announcements.py`(AI를 거치지 않는 대사), `services.py`(조립), `paths.py`(모든 경로), `db.py`, `routine.py`, `autostart.py`, `screen.py`
-- `ui/`: `character/`(캐릭터 창 `mascot.py`가 앱의 중심, 기능별 메서드는 `*_mixin.py`, 시간 상수는 `timing.py`), `windows/`(메뉴에서 여는 창), `classic/`, `theme.py`. 단위 테스트는 `ui/`를 import하지 않음
+- `src/nuri_assistant/`: `companion/`(페르소나·Ollama·대화 루프·도구 라우팅·친밀도), `schedule/`(일정·날짜 해석·캘린더 읽기) `todo/` `focus/` `memo/` `pricewatch/` `weather/` `games/`(게임 알아보기·플레이 시간·팁) `fun/` `pcwatch/` `presence/` `voice/` `puppet/`(움직이는 2.5D) `manga/`(화면의 컷·말풍선 도형과 비서별 색)(영역별 저장소·도구·순수 로직), `classic/`(파일 이름 정리 도구), `announcements.py`(AI를 거치지 않는 대사), `services.py`(조립), `paths.py`(모든 경로), `db.py`, `routine.py`, `autostart.py`, `screen.py`
+- `ui/`: `character/`(캐릭터 창 `mascot.py`가 앱의 중심, 기능별 메서드는 `*_mixin.py`, 시간 상수는 `timing.py`), `windows/`(메뉴에서 여는 창), `classic/`, `theme.py`, `studio.py`·`ink.py`(컷 그리기). 단위 테스트는 `ui/`를 import하지 않음
 - `tests/test_<영역>.py`, `tools/build_frames.py`(캐릭터 프레임), `assets/characters/<id>/`, `reports/`
 - 사용자 데이터는 `~/.nuri-assistant/`(설정 `companion.json`, `*.sqlite3`, `error.log`, 개인 캐릭터 그림)
 
@@ -73,7 +73,7 @@ python tools/build_frames.py nuri|sera|yuki|akane|shizuku|hinata|sakura|reika [�
 - 백그라운드 작업은 스레드에서, 결과는 `MascotApp.events` 큐로. 스레드에서 Tk 위젯을 만지지 않습니다. 반복 작업은 `MascotApp._every`, 설정 창의 느린 작업은 `Dialog.run_in_background`.
 - 새 도구 묶음은 `ConfirmingTools` 방식으로 만들어 `services.py`의 `ToolBox`에 넣고 페르소나 `abilities`에 한 줄 추가.
 - 앱이 스스로 하는 대사는 `announcements.py`에서 조립하고 `tests/test_announcements.py`에 사례 추가.
-- 색·글꼴은 `ui/theme.py`(`theme.FONT`)에서만. 새 창은 파스텔 캔버스 카드, 삭제는 두 번 눌러야.
+- 색·글꼴은 `ui/theme.py`(`theme.FONT`)에서만. 새 창은 만화 원고지 풍 사선 컷(`ui/studio.py`의 `Studio`, 비서별 색·무늬는 `manga/kit.py`), 삭제는 두 번 눌러야.
 - 설정 항목은 `CompanionSettings`에 기본값과 함께 추가. 밖으로 나가는 데이터가 생기면 개인정보 안내 창 문구도 수정.
 - UI 파일을 옮기거나 import를 고치면 `tests/test_ui_smoke.py`를 xvfb로 돌립니다(방법은 위 "실행과 테스트").
 

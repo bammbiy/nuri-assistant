@@ -11,6 +11,7 @@ from datetime import date, datetime
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
+from .manga import get_kit
 from .pricewatch.checker import won
 from .routine import duration_text
 
@@ -108,9 +109,14 @@ def timer_line(persona: Persona, timer: FocusTimer, event: str) -> tuple[str, st
     return line, "happy" if event != "break_done" else "neutral"
 
 
+def price_text(persona: Persona, title: str, price: int, mall: str) -> str:
+    line = persona.price_alert if mall else persona.price_alert.replace("({mall}) ", "").replace(" ({mall})", "")
+    return line.format(title=title, price=won(price), mall=mall)
+
+
 def price_alert_line(persona: Persona, result: CheckResult) -> str:
     offer = result.offer  # callers announce only results that have an offer
-    return persona.price_alert.format(title=result.watch.label, price=won(offer.price), mall=offer.mall)
+    return price_text(persona, result.watch.label, offer.price, offer.mall)
 
 
 def presence_line(persona: Persona, kind: str, minutes: int) -> tuple[str, str]:
@@ -200,3 +206,9 @@ def clipboard_line(kind: str, title: str, when: str) -> str:
     if kind == "price":
         return "복사한 상품 링크, 가격 내려가면 알려 드릴까요? 아래에서 골라 주세요."
     return f"복사한 내용에 날짜가 있어요. '{title}' {when} 일정으로 넣을까요?"
+
+
+def day_line(persona: Persona, count: int) -> str:
+    """What she says at the foot of the schedule window: today's events, or a day off."""
+
+    return persona.briefing.format(count=count) if count else get_kit(persona.id).free_day

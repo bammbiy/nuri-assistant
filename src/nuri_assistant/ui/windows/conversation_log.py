@@ -4,24 +4,23 @@ import tkinter as tk
 from datetime import datetime
 from collections.abc import Callable
 
-from ...companion import ConversationStore, Persona
-from ..theme import (
-    ACCENT, BG, CARD_LINE, FONT, MOMO_BUBBLE, MOMO_NAME, MOMO_USER, SOFT, SUBTLE, TEXT, entry, round_rect,
-)
-from .cards import ScrollCanvasMixin
+from ...companion import EXPRESSIONS, ConversationStore, Persona
+from ...manga import shapes
+from ...manga.kit import balloon_kind
+from ...manga.shapes import balloon_size
+from ..studio import studio_of
+from ..theme import FONT, GREY, HEAD, INK, LINE, PAPER, entry
+from .cards import SIDE, ScrollCanvasMixin
 
-WIDTH = 460
-PAD = 18
+WIDTH = 480
+PAD = 16
 LIMIT = 500
-BUBBLE_MAX = 0.72  # share of the canvas width a bubble may take
-BUBBLE_PAD = (12, 8)
 TEXT_FONT = (FONT, 10)
 META_FONT = (FONT, 8)
 WEEKDAYS = "월화수목금토일"
-HEADER_FACE = 52
-FACE = 40  # round face beside the first line of each character turn (MomoTalk style)
-FACE_GAP = 10
-RADIUS = 8
+HEADER = 104
+FACE = 60  # panel with her face beside the first line of a turn
+FACE_GAP = 24
 
 
 def clean_content(role: str, content: str) -> str:
@@ -30,6 +29,11 @@ def clean_content(role: str, content: str) -> str:
     if role == "assistant" and content.startswith("["):
         return content.split("]", 1)[-1].strip()
     return content
+
+
+def mood_of(role: str, content: str) -> str:
+    tag = content[1:].split("]", 1)[0].strip().lower() if role == "assistant" and content.startswith("[") else ""
+    return tag if tag in EXPRESSIONS else "neutral"
 
 
 def day_label(moment: datetime, today: datetime) -> str:
@@ -48,56 +52,65 @@ def time_label(moment: datetime) -> str:
 
 
 class ConversationLogWindow(ScrollCanvasMixin, tk.Toplevel):
-    """MomoTalk-style transcript: round face and name, slate bubbles for the character, blue for me."""
+    """Transcript as a manga page: her eyes in the top panel, balloons shaped by the mood of each reply, boxes for me."""
 
-    def __init__(
-        self,
-        master: tk.Misc,
-        store: ConversationStore,
-        persona: Persona,
-        face: Callable[[int, str], tk.PhotoImage | None] | None = None,
-    ) -> None:
+    def __init__(self, master: tk.Misc, store: ConversationStore, persona: Persona) -> None:
         super().__init__(master)
+        self.studio = studio_of(master)
+        self.kit = self.studio.kit
+        self.page, self.faint = (INK, LINE) if self.kit.dark else (PAPER, GREY)
         self.title(f"{persona.name} 대화 기록")
-        self.configure(bg=BG)
-        self.geometry(f"{WIDTH}x620")
-        self.minsize(380, 360)
+        self.configure(bg=self.page)
+        self.geometry(f"{WIDTH}x660")
+        self.minsize(400, 400)
         self.persona = persona
-        self.rows = [dict(row, content=clean_content(row["role"], row["content"])) for row in store.recent(persona.id, limit=LIMIT)]
+        self.rows = [dict(row, content=clean_content(row["role"], row["content"]), mood=mood_of(row["role"], row["content"]))
+                     for row in store.recent(persona.id, limit=LIMIT)]
         self._query = ""
+        self._waiting: list[tuple[float, float, Callable[[], None]]] = []  # balloons not scrolled to yet
 
-        header = tk.Frame(self, bg=BG)
-        header.pack(fill="x", padx=PAD, pady=(16, 8))
-        self._header_face = face(HEADER_FACE, BG) if face else None
-        self._face = face(FACE, BG) if face else None
-        if self._header_face is not None:
-            tk.Label(header, image=self._header_face, bg=BG).pack(side="left", padx=(0, 12))
-        titles = tk.Frame(header, bg=BG)
-        titles.pack(side="left", fill="x", expand=True)
-        tk.Label(titles, text=f"{persona.name}와의 대화", font=(FONT, 15, "bold"), bg=BG, fg=TEXT, anchor="w").pack(fill="x")
-        more = f" (최근 {LIMIT}개)" if len(self.rows) >= LIMIT else ""
-        tk.Label(titles, text=f"{persona.archetype} · 메시지 {len(self.rows)}개{more}", font=(FONT, 9), bg=BG, fg=SUBTLE,
-                 anchor="w").pack(fill="x")
+        self.header = tk.Canvas(self, height=HEADER, width=1, bg=self.page, highlightthickness=0, bd=0)
+        self.header.pack(fill="x")
+        self.header.bind("<Configure>", lambda event: self._draw_header(event.width))
 
         self.search = entry(self, width=30)
-        self.search.pack(fill="x", padx=PAD, pady=(0, 8), ipady=5)
+        self.search.pack(side="bottom", fill="x", padx=SIDE, pady=(6, SIDE), ipady=6)
         self._hint = True
-        self.search.insert(0, "대화 검색")
-        self.search.configure(fg=SUBTLE)
+        self.search.insert(0, "대화에서 찾기")
+        self.search.configure(fg=GREY)
         self.search.bind("<FocusIn>", self._clear_hint)
         self.search.bind("<KeyRelease>", lambda _event: self._search())
 
-        self._add_canvas()
+        self._at_end = True
+        self._add_canvas(bg=self.page)
         self.canvas.bind("<Configure>", lambda _event: self.refresh(scroll_end=self._at_end))
         self.bind("<Escape>", lambda _event: self.destroy())
-        self._at_end = True
+
+    def destroy(self) -> None:
+        self.studio.forget()
+        super().destroy()
+
+    def _draw_header(self, width: int) -> None:
+        canvas, kit, spot = self.header, self.kit, self.studio.spot
+        canvas.delete("all")
+        points = shapes.panel(kit, SIDE - kit.gap / 2, HEADER - 8, 0, SIDE, width - SIDE, flat_top=True)
+        name_w = 40 + 24 * len(self.persona.name)
+        self.studio.panel(canvas, points, fill=spot, weight=3, decor=(
+            ("pattern", SIDE, -20, width, HEADER, PAPER), ("face", "neutral", width - 150, 54, 1.3),
+            ("fill", [(18, 18), (18 + name_w, 18), (12 + name_w, 58), (18, 58)], INK, True)))
+        canvas.create_text(28, 38, text=self.persona.name, anchor="w", font=(HEAD, 22), fill=PAPER)
+        more = f" (최근 {LIMIT}개)" if len(self.rows) >= LIMIT else ""
+        label = canvas.create_text(24, 76, text=f"메시지 {len(self.rows)}개{more}", anchor="w", font=(FONT, 9, "bold"), fill=INK)
+        x1, y1, x2, y2 = canvas.bbox(label)
+        canvas.create_rectangle(x1 - 5, y1 - 2, x2 + 5, y2 + 2, fill=PAPER, outline="")
+        canvas.tag_raise(label)
 
     # ----- search ---------------------------------------------------------------------
 
     def _clear_hint(self, _event=None) -> None:
         if self._hint:
             self.search.delete(0, "end")
-            self.search.configure(fg=TEXT)
+            self.search.configure(fg=INK)
             self._hint = False
 
     def _search(self) -> None:
@@ -109,77 +122,94 @@ class ConversationLogWindow(ScrollCanvasMixin, tk.Toplevel):
     def refresh(self, scroll_end: bool = False) -> None:
         canvas = self.canvas
         canvas.delete("all")
+        self._waiting = []
         width = max(canvas.winfo_width(), 300)
         rows = [row for row in self.rows if self._query.lower() in row["content"].lower()] if self._query else self.rows
         if not rows:
             self._empty(width)
             return
         today = datetime.now()
-        y, last_day, last_role = 8, None, None
+        y, last_day, last_role = 8.0, None, None
         for row in rows:
             moment = _parse(row["created_at"])
             if moment and moment.date() != last_day:
                 y = self._divider(day_label(moment, today), y, width)
                 last_day, last_role = moment.date(), None
-            y = self._bubble(row, moment, y, width, show_name=row["role"] != last_role)
+            y = (self._my_box if row["role"] == "user" else self._balloon)(row, moment, y, width, row["role"] != last_role)
             last_role = row["role"]
         canvas.configure(scrollregion=(0, 0, width, y + PAD))
         if scroll_end:
             canvas.yview_moveto(1.0)
+        self._draw_visible()
+
+    def _draw_visible(self) -> None:
+        """Balloons are pictures; a long log draws only those near the visible part."""
+
+        top = self.canvas.canvasy(0) - 200
+        bottom = top + max(self.canvas.winfo_height(), 300) + 400
+        waiting, self._waiting = self._waiting, []
+        for y1, y2, draw in waiting:
+            if y2 >= top and y1 <= bottom:
+                draw()
+            else:
+                self._waiting.append((y1, y2, draw))
 
     def _empty(self, width: int) -> None:
         canvas = self.canvas
-        cx, cy = width // 2, max(canvas.winfo_height() // 2 - 30, 90)
-        round_rect(canvas, cx - 34, cy - 58, cx + 34, cy - 14, 16, fill=SOFT, outline="")
-        for dx in (-14, 0, 14):
-            canvas.create_oval(cx + dx - 4, cy - 40, cx + dx + 4, cy - 32, fill=ACCENT, outline="")
+        height = max(canvas.winfo_height(), 240)
+        points = shapes.panel(self.kit, 0, height, 1, SIDE, width - SIDE, flat_top=True, flat_bottom=True)
+        self.studio.panel(canvas, points, weight=3, decor=(("face", "thinking", width / 2, height - 100, 0.95),))
         title = "찾는 대화가 없어요" if self._query else "아직 대화가 없어요"
-        canvas.create_text(cx, cy + 6, text=title, font=(FONT, 12, "bold"), fill=TEXT)
+        canvas.create_text(width / 2, 40, text=title, font=(HEAD, 15), fill=INK)
         hint = "다른 낱말로 찾아보세요." if self._query else f"캐릭터에 마우스를 올리고 {self.persona.name}에게 말을 걸어 보세요."
-        canvas.create_text(cx, cy + 28, text=hint, font=(FONT, 9), fill=SUBTLE)
-        canvas.configure(scrollregion=(0, 0, width, canvas.winfo_height()))
+        canvas.create_text(width / 2, 66, text=hint, font=TEXT_FONT, fill=GREY, width=width - 60, justify="center")
+        canvas.configure(scrollregion=(0, 0, width, height))
 
-    def _divider(self, label: str, y: int, width: int) -> int:
-        canvas = self.canvas
-        text = canvas.create_text(width // 2, y + 14, text=label, font=(FONT, 8, "bold"), fill=SUBTLE)
-        x1, _, x2, _ = canvas.bbox(text)
-        round_rect(canvas, x1 - 10, y + 4, x2 + 10, y + 24, 9, fill=SOFT, outline="")
-        canvas.tag_raise(text)
-        for a, b in ((PAD, x1 - 18), (x2 + 18, width - PAD)):
-            canvas.create_line(a, y + 14, b, y + 14, fill=CARD_LINE)
+    def _divider(self, label: str, y: float, width: int) -> float:
+        self.canvas.create_text(width // 2, y + 14, text=label, font=(FONT, 9, "bold"), fill=self.faint)
         return y + 34
 
-    def _bubble(self, row: dict, moment: datetime | None, y: int, width: int, show_name: bool) -> int:
-        canvas = self.canvas
-        mine = row["role"] == "user"
-        indent = 0 if mine or self._face is None else FACE + FACE_GAP
-        max_text = int((width - 2 * PAD - indent) * BUBBLE_MAX) - 2 * BUBBLE_PAD[0]
-        if show_name and not mine:
-            if self._face is not None:
-                canvas.create_image(PAD, y + 2, image=self._face, anchor="nw")
-            canvas.create_text(PAD + indent, y + 2, text=self.persona.name, anchor="nw", font=(FONT, 9, "bold"), fill=MOMO_NAME)
-            y += 20
-        elif show_name:
-            y += 4
-        text = canvas.create_text(0, 0, text=row["content"], anchor="nw", width=max_text, font=TEXT_FONT, fill="#ffffff")
-        x1, y1, x2, y2 = canvas.bbox(text)
-        w, h = x2 - x1 + 2 * BUBBLE_PAD[0], y2 - y1 + 2 * BUBBLE_PAD[1]
-        left = width - PAD - 6 - w if mine else PAD + indent + 6
-        fill = MOMO_USER if mine else MOMO_BUBBLE
-        round_rect(canvas, left, y, left + w, y + h, RADIUS, fill=fill, outline="")
-        if show_name:  # small tail on the first bubble of a turn, toward the speaker
-            tip = left + w + 7 if mine else left - 7
-            base = left + w - 1 if mine else left + 1
-            canvas.create_polygon(base, y + 8, tip, y + 12, base, y + 18, fill=fill, outline="")
-        canvas.coords(text, left + BUBBLE_PAD[0], y + BUBBLE_PAD[1])
-        canvas.tag_raise(text)
+    def _stamp(self, moment: datetime | None, x: float, y: float, anchor: str) -> None:
         if moment:
-            stamp_x, anchor = (left - 6, "se") if mine else (left + w + 6, "sw")
-            canvas.create_text(stamp_x, y + h, text=time_label(moment), anchor=anchor, font=META_FONT, fill=SUBTLE)
-        return y + h + 6
+            self.canvas.create_text(x, y, text=time_label(moment), anchor=anchor, font=META_FONT, fill=self.faint)
+
+    def _my_box(self, row: dict, moment: datetime | None, y: float, width: int, _first: bool) -> float:
+        canvas = self.canvas
+        text = canvas.create_text(0, 0, text=row["content"], anchor="nw", width=int(width * 0.6), font=TEXT_FONT, fill=INK)
+        x1, y1, x2, y2 = canvas.bbox(text)
+        w, h = x2 - x1 + 26, y2 - y1 + 18
+        left = width - PAD - 5 - w
+        canvas.create_rectangle(left + 5, y + 5, left + w + 5, y + h + 5, fill=self.studio.spot, outline="")
+        canvas.create_rectangle(left, y, left + w, y + h, fill=PAPER, outline=INK, width=2)
+        canvas.coords(text, left + 13, y + 9)
+        canvas.tag_raise(text)
+        self._stamp(moment, left - 7, y + h, "se")
+        return y + h + 18
+
+    def _balloon(self, row: dict, moment: datetime | None, y: float, width: int, first: bool) -> float:
+        canvas, kind = self.canvas, balloon_kind(row["mood"])
+        left = PAD + FACE + FACE_GAP
+        text = canvas.create_text(0, 0, text=row["content"], width=width - left - PAD - 104, anchor="nw", font=TEXT_FONT, fill=INK)
+        x1, y1, x2, y2 = canvas.bbox(text)
+        w, h, power = balloon_size(x2 - x1, y2 - y1, kind)
+        w = max(w, 80)
+        canvas.coords(text, left + w / 2 - (x2 - x1) / 2, y + h / 2 - (y2 - y1) / 2)
+        self._stamp(moment, left + w + 6, y + h, "sw")
+
+        def draw() -> None:
+            if first:
+                panel = [(PAD, y + 4), (PAD + FACE, y), (PAD + FACE - 4, y + FACE), (PAD, y + FACE)]
+                self.studio.panel(canvas, panel, fill=self.studio.spot, decor=(("face", row["mood"], PAD + 29, y + 31, 0.37),))
+            tip = (PAD + FACE + 4, y + min(h * 0.8, 44)) if first else None
+            self.studio.balloon(canvas, (left, y, w, h), kind, power, tip=tip, halo=self.kit.dark)
+            canvas.tag_raise(text)
+
+        self._waiting.append((y, y + max(h, FACE), draw))
+        return y + max(h, FACE if first else 0) + 12
 
     def _scroll(self, event: tk.Event) -> None:
         super()._scroll(event)
+        self._draw_visible()
         self._at_end = self.canvas.yview()[1] >= 0.999
 
 

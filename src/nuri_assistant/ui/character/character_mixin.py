@@ -13,7 +13,7 @@ from datetime import datetime
 from ...companion import EXPRESSIONS
 from .placeholder import draw_emote, draw_placeholder
 from .timing import (
-    BLINK_GAP_MS, BLINK_MS, CHAR_BOTTOM, CHAR_BOX, CHAR_TOP, CHAT_GAP, LIGHT_SLOWDOWN, MOUTH_FLAP_MS, RELAX_BASE_MS,
+    BLINK_GAP_MS, BLINK_MS, CARD_LIFT, CHAR_BOTTOM, CHAR_BOX, CHAR_TOP, CHAT_GAP, LIGHT_SLOWDOWN, MOUTH_FLAP_MS, RELAX_BASE_MS,
     RELAX_MAX_EXTRA_MS, RELAX_PER_CHAR_MS, RELAX_RETRY_MS, WIDTH,
 )
 
@@ -24,6 +24,13 @@ class CharacterMixin:
     @property
     def char_bottom(self) -> int:
         return CHAR_BOTTOM + self.extra
+
+    @property
+    def _floor(self) -> int:
+        """Where she stands: on the chat box, or a step up while a confirm card would hide her face."""
+
+        lift = CARD_LIFT if self.card.visible and not self.full_mode else 0
+        return self.chat.top - CHAT_GAP - lift
 
     def _render_character(self) -> None:
         if self._use_puppet():  # draws itself in _puppet_loop
@@ -37,7 +44,7 @@ class CharacterMixin:
             draw_placeholder(self.canvas, WIDTH // 2, head_top, self.persona.look, self.expression, mouth, self.blinking)
         else:
             # Seat the visible bottom (bust cut line / feet) just above the chat box.
-            bottom = self.chat.top - CHAT_GAP + image.height() - self.art.content_bottom(image)
+            bottom = self._floor + image.height() - self.art.content_bottom(image)
             top = bottom - image.height()
             head_top = top + 12
             self.canvas.delete("character")
@@ -94,7 +101,7 @@ class CharacterMixin:
             self.set_expression(expression)
             self._relax_later(RELAX_BASE_MS + min(len(text) * RELAX_PER_CHAR_MS, RELAX_MAX_EXTRA_MS))
         self._mouth_text(text)
-        self._show_bubble(text)
+        self._show_bubble(text, pop=True)
 
     def _relax_later(self, delay_ms: int) -> None:
         """Return to the neutral face a while after speaking, so moods do not stick."""
@@ -118,5 +125,5 @@ class CharacterMixin:
             webbrowser.open(link)
         self._show_bubble("")
 
-    def _show_bubble(self, text: str) -> None:
-        self.bubble.show(text, self.head_top, self.persona.name)
+    def _show_bubble(self, text: str, pop: bool = False) -> None:
+        self.bubble.show(text, self.head_top, self.expression, pop)

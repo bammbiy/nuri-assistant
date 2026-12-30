@@ -5,9 +5,12 @@ import tkinter as tk
 import tkinter.font as tkfont
 
 from .. import dpi
+from ..manga import INK, PAPER
+from ..manga.kit import GREY, KITS, RULE
 from ..paths import FONTS_DIR
+from . import ink
 
-BUNDLED_FONT = "NanumSquareRound"  # rounded gothic shipped in assets/fonts (OFL 1.1)
+BUNDLED_FONT = "Pretendard"  # shipped in assets/fonts, like the headline font (both OFL 1.1)
 
 
 def _register_bundled_font() -> bool:
@@ -34,6 +37,9 @@ def _register_bundled_font() -> bool:
 FONT = BUNDLED_FONT if _register_bundled_font() else ("Malgun Gothic" if sys.platform == "win32" else "TkDefaultFont")
 
 
+HEAD = "Black Han Sans" if FONT == BUNDLED_FONT else FONT  # window titles, dates, prices; one weight only
+
+
 def apply_default_fonts(root: tk.Misc) -> None:
     """Point Tk's named fonts at FONT so menus, dialogs and ttk widgets match the canvas text."""
 
@@ -46,33 +52,28 @@ def apply_default_fonts(root: tk.Misc) -> None:
             pass
 
 
-BG = "#f6f2fb"
-CARD = "#ffffff"
-CARD_LINE = "#e6ddf4"
-SHADOW = "#ebe4f6"
-TEXT = "#2f2640"
-SUBTLE = "#8a7d9c"
-ACCENT = "#a68ae0"
-ACCENT_DARK = "#8d6ad6"
-TODAY = "#3fae94"
-DANGER = "#e06c8a"
-SOFT = "#f1ebfa"
-SOFT_HOVER = "#e4d9f6"
-# MomoTalk-style chat (Blue Archive's messenger): slate character bubbles, blue for the user.
-MOMO_BUBBLE = "#4c5a6f"
-MOMO_BUBBLE_LINE = "#3f4b5e"
-MOMO_SHADOW = "#c9cfd8"
-MOMO_USER = "#4a8fd4"
-MOMO_PINK = "#f6849b"
-MOMO_NAME = "#4c5a6f"
+# Ink on paper and one colour per assistant (manga/kit.py). Coloured surfaces carry ink text.
+BG = CARD = PAPER
+CARD_LINE = TEXT = ACCENT = INK
+ACCENT_DARK = "#3a353c"
+SUBTLE = GREY
+LINE = RULE
+TODAY = "#1e7a56"  # "it works" in the set-up windows
+DANGER = "#b3261e"  # error messages; overdue items use an inked panel instead
+SOFT = "#e6e5e7"
+SOFT_HOVER = "#d6d4d8"
+_spot = KITS["nuri"].spot
 
 
-def round_rect(canvas: tk.Canvas, x1: float, y1: float, x2: float, y2: float, r: int, **options: object) -> int:
-    points = (
-        x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2,
-        x1 + r, y2, x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
-    )
-    return canvas.create_polygon(*points, smooth=True, **options)
+def spot() -> str:
+    """Colour of the assistant on duty."""
+
+    return _spot
+
+
+def set_spot(color: str) -> None:
+    global _spot
+    _spot = color
 
 
 def draw_pill(
@@ -105,11 +106,11 @@ def fit(text: str, font: tuple, max_width: int) -> str:
 
 
 def entry(parent: tk.Misc, width: int = 20, show: str = "") -> tk.Entry:
-    """Flat white input with a soft lilac border that darkens on focus."""
+    """Paper input with an ink border that thickens on focus."""
 
     return tk.Entry(
-        parent, width=width, show=show, relief="flat", bd=0, font=(FONT, 10), bg=CARD, fg=TEXT,
-        insertbackground=ACCENT_DARK, highlightthickness=1, highlightbackground=CARD_LINE, highlightcolor=ACCENT,
+        parent, width=width, show=show, relief="flat", bd=4, font=(FONT, 10), bg=CARD, fg=TEXT,
+        insertbackground=ACCENT_DARK, highlightthickness=2, highlightbackground=GREY, highlightcolor=INK,
     )
 
 
@@ -120,12 +121,40 @@ def checkbox(parent: tk.Misc, text: str, variable: tk.BooleanVar, bold: bool = F
     )
 
 
-def button(parent: tk.Misc, text: str, command, primary: bool = True) -> tk.Label:
-    """Flat pill-ish button (a Label, so it renders the same on every platform)."""
+class SlantButton(tk.Canvas):
+    """Leaning box with an ink outline: the assistant's colour for the main action, paper otherwise."""
 
-    normal, hover, fg = (ACCENT, ACCENT_DARK, "#ffffff") if primary else (SOFT, SOFT_HOVER, TEXT)
-    label = tk.Label(parent, text=text, font=(FONT, 10, "bold"), bg=normal, fg=fg, padx=14, pady=6, cursor="hand2")
-    label.bind("<Button-1>", lambda _event: command())
-    label.bind("<Enter>", lambda _event: label.configure(bg=hover))
-    label.bind("<Leave>", lambda _event: label.configure(bg=normal))
-    return label
+    HEIGHT = 32
+
+    def __init__(self, parent: tk.Misc, text: str, command, primary: bool = True) -> None:
+        font = (FONT, 10, "bold")
+        width = tkfont.Font(root=parent, font=font).measure(text) + 38
+        super().__init__(parent, width=width, height=self.HEIGHT, bg=parent.cget("bg"), highlightthickness=0, bd=0,
+                         cursor="hand2", takefocus=1)
+        self._size, self._primary, self._images = (width, self.HEIGHT), primary, {}
+        self._shape = None
+        self._label = self.create_text(width // 2, self.HEIGHT // 2, text=text, font=font, fill=INK)
+        self._paint("normal")
+        self.bind("<Button-1>", lambda _event: command())
+        for key in ("<Return>", "<space>"):
+            self.bind(key, lambda _event: command())
+        for event, look in (("<Enter>", "hover"), ("<FocusIn>", "hover"), ("<Leave>", "normal"), ("<FocusOut>", "normal")):
+            self.bind(event, lambda _event, look=look: self._paint(look))
+
+    def _paint(self, look: str) -> None:
+        fill = INK if look == "hover" else spot() if self._primary else PAPER
+        if self._shape is not None:
+            self.delete(self._shape)
+        if ink.available():
+            if look not in self._images:
+                self._images[look] = ink.slanted_box(self, *self._size, fill)
+            self._shape = self.create_image(0, 0, image=self._images[look], anchor="nw")
+        else:
+            points = ink.flat(ink.box_points(1, 1, self._size[0] - 2, self._size[1] - 2))
+            self._shape = self.create_polygon(*points, fill=fill, outline=INK, width=2)
+        self.itemconfigure(self._label, fill=PAPER if look == "hover" else INK)
+        self.tag_lower(self._shape)
+
+
+def button(parent: tk.Misc, text: str, command, primary: bool = True) -> SlantButton:
+    return SlantButton(parent, text, command, primary)

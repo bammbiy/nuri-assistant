@@ -25,7 +25,8 @@ from ...pcwatch import DownloadNudge
 from ...presence import ClickCombo, IdleChatter, PatDetector, PresenceTracker
 from ...services import Services
 from ...voice import VoiceSpeaker, VoicevoxClient
-from ..theme import apply_default_fonts
+from ..studio import Studio
+from ..theme import apply_default_fonts, set_spot
 from ..windows.calendar_settings import CalendarSettingsWindow
 from ..windows.rename_preview import RenamePreviewWindow
 from ..windows.setup_check import SetupCheckWindow
@@ -44,7 +45,7 @@ from .routine_mixin import RoutineMixin
 from .speech_bubble import SpeechBubble
 from .timer_mixin import TimerMixin
 from .timing import (
-    BRIEFING_DELAY_MS, CALENDAR_FIRST_MS, CALENDAR_POLL_MS, CANVAS_HEIGHT, CHAR_TOP, CHATTER_POLL_MS, CLIPBOARD_GAP_S,
+    BRIEFING_DELAY_MS, CALENDAR_FIRST_MS, CALENDAR_POLL_MS, CANVAS_HEIGHT, CHAR_TOP, CHATTER_POLL_MS, CLIPBOARD_GAP_S, EDGE,
     CLIPBOARD_POLL_MS, DOWNLOADS_POLL_MS, EVENT_POLL_MS, FALLBACK_BG, FIRST_BLINK_MS, FIRST_PRICE_CHECK_MS,
     FIRST_REMINDER_CHECK_MS, FULL_EXTRA, GAME_POLL_MS, GLANCE_GAP_S, KEEP_ON_TOP_MS, LIGHT_HISTORY, MAX_FACTS, POINTER_POLL_MS,
     PRESENCE_POLL_MS, PRIVACY_DELAY_MS, PUPPET_REST_MS, REMINDER_POLL_MS, ROUTINE_POLL_MS, TIMER_TICK_MS,
@@ -97,6 +98,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
             on_mouth=lambda line: self.events.put(("mouth", time.monotonic(), line)),
         )
         self.art = CharacterArt(self, app_dir / USER_CHARACTERS.name, ASSETS_DIR, hard_edges=sys.platform == "win32")
+        self.studio = self._make_studio()
         self.companion = self._make_companion()
 
     def _init_state(self) -> None:
@@ -242,6 +244,14 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
             context=self._companion_context,
         )
 
+    def _make_studio(self) -> Studio:
+        """How this assistant's windows and balloons are drawn; light mode and still pictures do not animate."""
+
+        settings = self.settings
+        studio = Studio(self, settings.persona_id, self.art, lively=settings.animated and not settings.light_mode)
+        set_spot(studio.spot)
+        return studio
+
     def _voice_on(self) -> bool:
         return self.settings.voice_enabled and not self.settings.light_mode
 
@@ -256,7 +266,9 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         if all(key.startswith("last_") for key in changes):
             return  # bookkeeping only (hourly chime etc.): keep the companion and what it learned about tools
         self.companion = self._make_companion()
-        if changes.keys() & {"animated", "light_mode"}:
+        if changes.keys() & {"animated", "light_mode", "persona_id"}:
+            self.studio = self.bubble.studio = self.card.studio = self._make_studio()
+            self.chat.set_spot(self.studio.spot)
             self._render_character()
 
     # ----- window -----------------------------------------------------------------
@@ -277,7 +289,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
     def _build(self) -> None:
         self.canvas = tk.Canvas(self, width=WIDTH, height=CANVAS_HEIGHT + self.extra, bg=self.bg, highlightthickness=0, bd=0)
         self.canvas.pack()
-        self.bubble = SpeechBubble(self.canvas, WIDTH)
+        self.bubble = SpeechBubble(self.canvas, WIDTH, self.studio)
         self.canvas.tag_bind("character", "<ButtonPress-1>", self._on_press)
         self.canvas.tag_bind("character", "<B1-Motion>", self._on_drag)
         self.canvas.tag_bind("character", "<ButtonRelease-1>", self._on_release)
@@ -288,13 +300,14 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
             self.canvas.bind("<Button-2>", self._show_menu)
 
         self.chat = ChatBox(
-            self.canvas, 20, self.char_bottom + 6, WIDTH - 40,
+            self.canvas, EDGE, self.char_bottom + 6, WIDTH - 2 * EDGE, self.studio.spot,
             on_send=self.send,
             on_menu=lambda x, y: self.menu.tk_popup(x, y),
         )
         self.chat.set_hint(self._idle_hint())
         # Confirm cards sit over the character's chest, just above the chat box.
-        self.card = ConfirmCard(self.canvas, 20, self.char_bottom - CARD_HEIGHT - 4, WIDTH - 40)
+        self.card = ConfirmCard(self.canvas, EDGE, self.char_bottom - CARD_HEIGHT - 4, WIDTH - 2 * EDGE, self.studio,
+                                on_change=self._render_character)
         self._build_menu()
 
     # ----- events from worker threads ----------------------------------------------

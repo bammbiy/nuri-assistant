@@ -3,20 +3,12 @@ from __future__ import annotations
 import tkinter as tk
 from collections.abc import Callable
 
-from ..theme import ACCENT, ACCENT_DARK, FONT, SOFT, SOFT_HOVER, draw_pill
+from ..theme import FONT, GREY, INK, PAPER, SOFT, SOFT_HOVER
 
 
 TAG = "chat"
 HEIGHT = 40
 ENTRY_FONT = (FONT, 10)
-
-# The on-canvas pill is a shade stronger than theme's window cards so it reads over the character.
-PILL = "#ffffff"
-PILL_LINE = "#b9a3e3"
-SHADOW = "#ddd2f0"
-TEXT = "#3b2f4a"
-HINT = "#a99bbd"
-ACCENT_OFF = "#d9cff0"
 
 
 def subject_particle(name: str) -> str:
@@ -29,7 +21,7 @@ def subject_particle(name: str) -> str:
 
 
 class ChatBox:
-    """Pill-shaped chat input drawn on the mascot canvas, shown only on demand."""
+    """Inked chat input drawn on the mascot canvas, shown only on demand."""
 
     def __init__(
         self,
@@ -37,11 +29,13 @@ class ChatBox:
         left: int,
         top: int,
         width: int,
+        spot: str,
         on_send: Callable[[], None],
         on_menu: Callable[[int, int], None],
     ) -> None:
         self.canvas = canvas
         self.left, self.top, self.width = left, top, width
+        self.spot = spot
         self.on_send = on_send
         self.on_menu = on_menu
         self.visible = False
@@ -52,29 +46,29 @@ class ChatBox:
 
         right, bottom = left + width, top + HEIGHT
         cy = top + HEIGHT // 2
-        draw_pill(canvas, left, top + 3, right, bottom + 3, fill=SHADOW, tags=TAG)
-        draw_pill(canvas, left, top, right, bottom, fill=PILL, outline=PILL_LINE, width=2, tags=TAG)
+        canvas.create_rectangle(left - 3, top - 3, right + 3, bottom + 3, fill=PAPER, outline="", tags=TAG)  # reads on any wallpaper
+        canvas.create_rectangle(left, top, right, bottom, fill=PAPER, outline=INK, width=2, tags=TAG)
 
         # Menu button (three dots) on the left.
-        mx = left + 22
-        self.menu_button = canvas.create_oval(mx - 13, cy - 13, mx + 13, cy + 13, fill=SOFT, outline="", tags=(TAG, "chat_menu"))
+        mx = left + 20
+        self.menu_button = canvas.create_rectangle(mx - 13, cy - 13, mx + 13, cy + 13, fill=SOFT, outline="", tags=(TAG, "chat_menu"))
         for dx in (-6, 0, 6):
-            canvas.create_oval(mx + dx - 2, cy - 2, mx + dx + 2, cy + 2, fill=ACCENT, outline="", tags=(TAG, "chat_menu"))
+            canvas.create_rectangle(mx + dx - 1, cy - 1, mx + dx + 2, cy + 2, fill=INK, outline="", tags=(TAG, "chat_menu"))
 
         # Send button with a paper-plane arrow on the right.
-        sx = right - 22
-        self.send_button = canvas.create_oval(sx - 15, cy - 15, sx + 15, cy + 15, fill=ACCENT, outline="", tags=(TAG, "chat_send"))
+        sx = right - 20
+        self.send_button = canvas.create_rectangle(sx - 20, top, right, bottom, fill=spot, outline=INK, width=2, tags=(TAG, "chat_send"))
         canvas.create_polygon(sx - 7, cy - 7, sx + 8, cy, sx - 7, cy + 7, sx - 4, cy,
-                              fill="#ffffff", outline="", tags=(TAG, "chat_send"))
+                              fill=INK, outline="", tags=(TAG, "chat_send"))
 
         self.entry = tk.Entry(
             canvas, relief="flat", bd=0, highlightthickness=0, font=ENTRY_FONT,
-            bg=PILL, fg=TEXT, insertbackground=ACCENT, insertwidth=2,
-            disabledbackground=PILL, disabledforeground=HINT,
+            bg=PAPER, fg=INK, insertbackground=INK, insertwidth=2,
+            disabledbackground=PAPER, disabledforeground=GREY,
         )
         entry_left = mx + 20
         canvas.create_window(entry_left, cy, anchor="w", window=self.entry,
-                             width=(sx - 22) - entry_left, height=24, tags=TAG)
+                             width=(sx - 26) - entry_left, height=24, tags=TAG)
 
         self.entry.bind("<Return>", lambda _event: self.on_send())
         self.entry.bind("<Escape>", lambda _event: self.canvas.focus_set())
@@ -84,13 +78,16 @@ class ChatBox:
         self.entry.bind("<FocusOut>", lambda _event: self._show_hint())
         canvas.tag_bind("chat_send", "<Button-1>", lambda _event: self.on_send())
         canvas.tag_bind("chat_menu", "<Button-1>", self._open_menu)
-        for tag, item, normal, hover in (
-            ("chat_send", self.send_button, ACCENT, ACCENT_DARK),
-            ("chat_menu", self.menu_button, SOFT, SOFT_HOVER),
-        ):
-            canvas.tag_bind(tag, "<Enter>", lambda _e, i=item, c=hover: self._hover(i, c))
-            canvas.tag_bind(tag, "<Leave>", lambda _e, i=item, c=normal: self._hover(i, c))
+        canvas.tag_bind("chat_send", "<Enter>", lambda _event: self._hover(self.send_button, PAPER))
+        canvas.tag_bind("chat_send", "<Leave>", lambda _event: self._hover(self.send_button, self.spot))
+        canvas.tag_bind("chat_menu", "<Enter>", lambda _event: self._hover(self.menu_button, SOFT_HOVER))
+        canvas.tag_bind("chat_menu", "<Leave>", lambda _event: self._hover(self.menu_button, SOFT))
         canvas.itemconfigure(TAG, state="hidden")
+
+    def set_spot(self, spot: str) -> None:
+        self.spot = spot
+        if self.enabled:
+            self.canvas.itemconfigure(self.send_button, fill=spot)
 
     def _hover(self, item: int, color: str) -> None:
         if item == self.send_button and not self.enabled:
@@ -123,7 +120,7 @@ class ChatBox:
         self.entry.configure(state="normal")
         self.entry.delete(0, "end")
         self.entry.insert(0, self._hint)
-        self.entry.configure(fg=HINT, state=state)
+        self.entry.configure(fg=GREY, state=state)
         self._hint_on = True
 
     def _clear_hint(self) -> None:
@@ -131,7 +128,7 @@ class ChatBox:
         # Entry ignores delete(), so only clear while enabled or the flag goes out of sync.
         if self._hint_on and self.enabled:
             self.entry.delete(0, "end")
-            self.entry.configure(fg=TEXT)
+            self.entry.configure(fg=INK)
             self._hint_on = False
 
     def focused(self) -> bool:
@@ -149,7 +146,7 @@ class ChatBox:
 
     def set_enabled(self, enabled: bool, hint: str) -> None:
         self.enabled = enabled
-        self.canvas.itemconfigure(self.send_button, fill=ACCENT if enabled else ACCENT_OFF)
+        self.canvas.itemconfigure(self.send_button, fill=self.spot if enabled else SOFT)
         if not enabled:
             self.canvas.focus_set()
         self.entry.configure(state="normal" if enabled else "disabled")

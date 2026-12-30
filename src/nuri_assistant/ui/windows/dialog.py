@@ -6,13 +6,18 @@ import tkinter as tk
 from typing import Any
 from collections.abc import Callable
 
-from ..theme import BG, FONT, TEXT
+from ..ink import Sheet, available, flat, show
+from ..studio import studio_of
+from ..theme import BG, HEAD, INK, PAPER
 
 POLL_MS = 100
+BAND = 68  # height of the inked title band
 
 
 class Dialog(tk.Toplevel):
-    """Base of the small fixed-size windows: title, padded ``body`` with a heading, Escape to close.
+    """Base of the small fixed-size windows: inked title band with her face, padded ``body``, Escape to close.
+
+    Settings are read, not watched: no slants or patterns below the band.
 
     Slow work (network, Ollama) goes through ``run_in_background``: worker threads must not
     touch Tk, so results travel through a queue that is polled only while something is running.
@@ -28,8 +33,28 @@ class Dialog(tk.Toplevel):
         self._calls: queue.Queue[tuple[Callable[..., None], tuple]] = queue.Queue()
         self._running = 0
         self._poll_id: str | None = None
+        self.band = tk.Canvas(self, height=BAND, width=1, bg=BG, highlightthickness=0, bd=0)
+        self.band.pack(fill="x")
+        self.band.bind("<Configure>", lambda event: self._draw_band(title, event.width))
         self.body = self._make_body()
-        tk.Label(self.body, text=title, font=(FONT, 16, "bold"), bg=BG, fg=TEXT).pack(anchor="w")
+
+    def _draw_band(self, title: str, width: int) -> None:
+        band, studio = self.band, studio_of(self)
+        band.delete("all")
+        shape = [(-4, -4), (width + 4, -4), (width + 4, BAND - 12), (-4, BAND - 2)]
+        if available():
+            sheet = Sheet(0, 0, width, BAND)
+            sheet.fill(shape, INK)
+            picture = studio.face_picture("happy", 0.4)
+            if picture is not None:
+                inner = Sheet(0, 0, width, BAND)
+                inner.picture(picture, width - 62 - 205 * 0.4, 31 - 188 * 0.4)
+                sheet.clipped(shape, inner)
+            photo = sheet.photo(band)
+            show(band, photo, 0, 0)
+        else:
+            band.create_polygon(*flat(shape), fill=INK, outline="")
+        band.create_text(24, BAND // 2 - 4, text=title, anchor="w", font=(HEAD, 18), fill=PAPER)
 
     def _make_body(self) -> tk.Frame:
         body = tk.Frame(self, bg=BG)

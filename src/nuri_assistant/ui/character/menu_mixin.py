@@ -142,10 +142,6 @@ class MenuMixin:
         if self.busy:
             return
 
-        def thumbnail(persona, box):
-            path = self.art.image_path("neutral", persona.id, full=False)
-            return self.art.load(path, box) if path else None
-
         def picked(persona_id: str, remember: bool) -> None:
             if startup:
                 self._reveal()  # first, so a later error cannot leave the app invisible
@@ -162,7 +158,7 @@ class MenuMixin:
                     self.after(HELD_NOTICE_DELAY_MS, self.open_setup_check)
 
         try:
-            CharacterPicker(self, PERSONAS.values(), self.persona.id, thumbnail, picked, remember=not self.settings.pick_on_start)
+            CharacterPicker(self, list(PERSONAS.values()), self.persona.id, picked, remember=not self.settings.pick_on_start)
         except Exception:  # noqa: BLE001 - start with the last character instead of staying hidden
             self.report_callback_exception(*sys.exc_info())
             if startup:
@@ -207,8 +203,7 @@ class MenuMixin:
             self.say("이름, 기억해 둘게요." if name.strip() else "알겠어요.", "happy")
 
     def show_log(self) -> None:
-        persona_id = self.persona.id
-        ConversationLogWindow(self, self.store, self.persona, lambda size, bg: self.art.face(persona_id, size, bg))
+        ConversationLogWindow(self, self.store, self.persona)
 
     def clear_memory(self) -> None:
         if messagebox.askyesno("기억 지우기", f"{self.persona.name}와의 대화 기록을 모두 지울까요?", parent=self):

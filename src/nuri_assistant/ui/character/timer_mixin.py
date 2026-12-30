@@ -9,7 +9,7 @@ from datetime import datetime
 
 from ...announcements import timer_line
 from .timer_badge import draw_timer_badge
-from .timing import MIN_FOCUS_FOR_POINTS
+from .timing import MIN_FOCUS_FOR_POINTS, WIDTH
 
 
 class TimerMixin:
@@ -36,7 +36,8 @@ class TimerMixin:
         self._draw_timer()
 
     def _draw_timer(self) -> None:
-        draw_timer_badge(self.canvas, self.focus_timer.state(datetime.now()), self.head_top, self._stop_timer)
+        draw_timer_badge(self.canvas, self.focus_timer.state(datetime.now()), self.head_top,
+                         WIDTH - 6, self.studio.spot, self._stop_timer)
 
     def _stop_timer(self) -> None:
         if self.focus_timer.stop():

@@ -4,27 +4,29 @@ import tkinter as tk
 from collections.abc import Callable
 
 from ...focus.timer import TimerState
-from ..theme import ACCENT, FONT, TODAY, draw_pill
+from ..theme import FONT, HEAD, INK, PAPER
 
 TAG = "timer"
+WIDTH, HEIGHT = 92, 50
 
 
-def draw_timer_badge(canvas: tk.Canvas, state: TimerState, head_top: int, on_stop: Callable[[], None]) -> None:
-    """Small pill badge at the character's top-left: 집중 24:12 ■ (click to stop)."""
+def draw_timer_badge(canvas: tk.Canvas, state: TimerState, head_top: int, right: int, color: str, on_stop: Callable[[], None]) -> None:
+    """Inked tag at the character's top-right: 집중 1/4, 24:12 ■ (click to stop)."""
 
     canvas.delete(TAG)
     if state.phase is None:
         return
-    label = f"{'집중' if state.phase == 'focus' else '휴식'} {state.clock}"
+    label = "집중" if state.phase == "focus" else "휴식"
     if state.cycles > 1:
-        label += f"  {min(state.cycle, state.cycles)}/{state.cycles}"
-    color = ACCENT if state.phase == "focus" else TODAY
-    x, y = 14, max(head_top - 6, 6)
-    text = canvas.create_text(x + 14, y + 13, text=label, anchor="w", font=(FONT, 10, "bold"), fill="#ffffff", tags=TAG)
-    right = canvas.bbox(text)[2] + 30
-    draw_pill(canvas, x, y, right, y + 26, fill=color, tags=TAG)
-    canvas.create_rectangle(right - 19, y + 9, right - 11, y + 17, fill="#ffffff", outline="", tags=TAG)
-    canvas.tag_raise(text)
+        label += f" {min(state.cycle, state.cycles)}/{state.cycles}"
+    x, y = right - WIDTH, max(head_top + 6, 10)
+    # The wide paper outline keeps the tag readable on a dark wallpaper.
+    points = (x, y + 6, right, y, right, y + HEIGHT, x, y + HEIGHT)
+    canvas.create_polygon(*points, fill=PAPER, outline=PAPER, width=7, joinstyle="miter", tags=TAG)
+    canvas.create_polygon(*points, fill=INK, outline=INK, width=1, tags=TAG)
+    canvas.create_text(x + 9, y + 17, text=label, anchor="w", font=(FONT, 9, "bold"), fill=color, tags=TAG)
+    canvas.create_text(x + 9, y + 36, text=state.clock, anchor="w", font=(HEAD, 14), fill=PAPER, tags=TAG)
+    canvas.create_rectangle(right - 18, y + 31, right - 9, y + 40, fill=color, outline="", tags=TAG)
     canvas.tag_bind(TAG, "<Button-1>", lambda _event: on_stop())
     # Keep the documented z-order: character -> timer -> bubble -> confirm -> chat.
     for overlay in ("bubble", "confirm", "chat"):

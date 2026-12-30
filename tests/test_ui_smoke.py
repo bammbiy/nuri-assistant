@@ -214,6 +214,92 @@ class UiSmokeTest(unittest.TestCase):
         self.assertEqual(len(got), 3)
         self.assertEqual(self.errors, [])
 
+    def _fill(self) -> None:
+        now = datetime.now()
+        for title, days in (("지난 일", -2), ("오늘 일", 0), ("다음 일", 3)):
+            self.app.todos.add(title, now + timedelta(days=days), True)
+        self.app.schedule.add("회의", now + timedelta(minutes=30), False, None)
+        self.app.schedule.add("치과", now + timedelta(days=1), True, None)
+        for query, target in (("이어폰", 45000), ("모니터", 100000), ("원두", None)):
+            self.app.watches.add(query, "", target)
+        with self.app.watches._connect() as conn:
+            conn.execute("UPDATE price_watches SET last_price = 41900, last_mall = '네이버', last_link = 'http://127.0.0.1/' WHERE target_price IS NOT NULL")
+        for role, content in (("user", "안녕"), ("assistant", "[happy] 안녕하세요!"), ("assistant", "[angry] 또요?"), ("assistant", "그냥 말")):
+            self.app.store.add(self.app.persona.id, role, content)
+
+    def _open_and_draw(self, label: str) -> tk.Toplevel:
+        before = set(self._toplevels())
+        self._invoke(label)
+        window = next(w for w in self._toplevels() if w not in before)
+        end = time.monotonic() + 0.25
+        while time.monotonic() < end:
+            self.app.update()
+            time.sleep(0.01)
+        return window
+
+    def test_pages_with_content_in_every_look(self) -> None:
+        from src.nuri_assistant.companion import PERSONAS
+
+        self._fill()
+        for persona_id in PERSONAS:
+            self.app._update_settings(persona_id=persona_id)
+            for label in ("할 일", "일정 보기", "최저가 알림", "대화 기록 보기"):
+                with self.subTest(persona=persona_id, window=label):
+                    window = self._open_and_draw(label)
+                    window.canvas.yview_scroll(3, "units")
+                    window.refresh()
+                    window.destroy()
+        self.assertEqual(self.errors, [])
+
+    def test_pages_without_pillow(self) -> None:
+        from unittest import mock
+
+        from src.nuri_assistant.ui import ink
+
+        self._fill()
+        with mock.patch.object(ink, "Image", None):
+            self.app._update_settings(persona_id="akane")
+            self.app.say("그림 라이브러리가 없어도 말해요.", "happy")
+            for label in ("할 일", "일정 보기", "최저가 알림", "대화 기록 보기", "비서 선택…", "AI 설정…"):
+                with self.subTest(label):
+                    self._open_and_draw(label).destroy()
+        self.assertEqual(self.errors, [])
+
+    def test_ticking_a_to_do_finishes_it(self) -> None:
+        self._fill()
+        window = self._open_and_draw("할 일")
+        todo = next(todo for todo in self.app.todos.open() if todo.title == "오늘 일")
+        window._toggle(todo, 24, 200)
+        self._wait(lambda: not window._cheer)
+        self.assertNotIn(todo.id, [open_.id for open_ in self.app.todos.open()])
+        self.assertTrue(window.canvas.find_withtag(f"check_{todo.id}"))
+        self.assertEqual(self.errors, [])
+
+    def test_picker_starts_with_the_chosen_assistant(self) -> None:
+        window = self._open_and_draw("비서 선택…")
+        window.choose("akane")
+        window.choose("reika")
+        end = time.monotonic() + 1
+        while time.monotonic() < end:
+            self.app.update()
+            time.sleep(0.01)
+        self.assertEqual(self.app.persona.id, "nuri")
+        window._pick(window.chosen)
+        self.assertEqual(self.app.persona.id, "reika")
+        self.assertEqual(self.app.studio.persona_id, "reika")
+        self.assertEqual(self.errors, [])
+
+    def test_confirm_card_stays_below_her_face(self) -> None:
+        from types import SimpleNamespace
+
+        app = self.app
+        floor = app._floor
+        app.card.show(SimpleNamespace(kind="add", heading="일정 추가", when="내일 오후 3시", title="치과"), lambda: None, lambda: None)
+        self.assertLess(app._floor, floor)
+        app.card.hide()
+        self.assertEqual(app._floor, floor)
+        self.assertEqual(self.errors, [])
+
     def test_menu_list_is_complete(self) -> None:
         # A new menu entry must be added to one of the lists above (or to the skipped ones).
         skipped = {"내 이름 설정", "이 캐릭터의 기억 지우기", "종료", "윈도우 시작할 때 켜기"}

@@ -14,7 +14,7 @@ from ...crashlog import log_exception
 from ...presence import idle_seconds
 from ...puppet.actor import Actor
 from ...puppet.lipsync import MouthLine
-from .timing import CHAT_GAP, PUPPET_AWAY_S, PUPPET_CALM_MS, PUPPET_LIVELY_MS, PUPPET_REST_MS, PUPPET_SHARE, WIDTH
+from .timing import PUPPET_AWAY_S, PUPPET_CALM_MS, PUPPET_LIVELY_MS, PUPPET_REST_MS, PUPPET_SHARE, WIDTH
 
 
 class PuppetMixin:
@@ -47,6 +47,9 @@ class PuppetMixin:
 
                 from ...puppet.rig import CUT, ROOM, SIZE, Rig
 
+                from .cutout import add_paper_edge
+
+                self._paper_edge = add_paper_edge
                 self._rig = Rig(folder, self.art.marks_dir)
                 self._puppet_photo = ImageTk.PhotoImage("RGBA", SIZE, master=self)
                 self._puppet_cut, self._puppet_room = CUT, ROOM
@@ -61,15 +64,16 @@ class PuppetMixin:
     def _show_puppet(self) -> int:
         """Put the moving picture on the canvas if it is not there yet; returns the y of the head."""
 
-        bottom = self.chat.top - CHAT_GAP + self._puppet_cut  # the bust's cut line sits just above the chat box
+        bottom = self._floor + self._puppet_cut  # the bust's cut line sits just above the chat box
         if not self._puppet_item or not self.canvas.type(self._puppet_item):
             self.canvas.delete("character")
             self._puppet_item = self.canvas.create_image(WIDTH // 2, bottom, anchor="s", image=self._puppet_photo, tags="character")
             self._draw_puppet(0.0)
+        self.canvas.coords(self._puppet_item, WIDTH // 2, bottom)
         return bottom - self._puppet_photo.height() + self._puppet_room + 12
 
     def _draw_puppet(self, seconds: float) -> None:
-        self._puppet_photo.paste(self._rig.draw(self._actor.advance(seconds)))
+        self._puppet_photo.paste(self._paper_edge(self._rig.draw(self._actor.advance(seconds))))
 
     def _puppet_loop(self) -> None:
         started, delay = time.monotonic(), PUPPET_REST_MS

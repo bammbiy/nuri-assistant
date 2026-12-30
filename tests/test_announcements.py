@@ -9,6 +9,7 @@ from src.nuri_assistant.announcements import (
     clipboard_line,
     chime_line,
     compose_wrapup,
+    day_line,
     game_line,
     downloads_line,
     holiday_line,
@@ -17,6 +18,7 @@ from src.nuri_assistant.announcements import (
     occasion_line,
     presence_line,
     price_alert_line,
+    price_text,
     reminder_line,
     spoken_hour,
     timer_line,
@@ -75,6 +77,19 @@ class NagAndTimerTest(unittest.TestCase):
         watch = Watch(1, "에어팟", "", None, None, None, "", "", None, None, "")
         result = CheckResult(watch, Offer("에어팟 프로", 299000, "쿠팡", "https://example.com"), True, "new_low")
         self.assertEqual(price_alert_line(PERSONA, result), PERSONA.price_alert.format(title=watch.label, price="299,000원", mall="쿠팡"))
+
+
+class WindowLineTest(unittest.TestCase):
+    def test_day_line_counts_or_gives_the_day_off(self) -> None:
+        for persona in PERSONAS.values():
+            self.assertIn("2", day_line(persona, 2))
+            self.assertNotIn("{", day_line(persona, 2))
+            self.assertNotIn("0", day_line(persona, 0))
+
+    def test_price_text_without_a_mall_has_no_empty_brackets(self) -> None:
+        for persona in PERSONAS.values():
+            self.assertNotIn("(", price_text(persona, "이어폰", 41900, "").replace("이(가)", ""))
+            self.assertIn("(쿠팡)", price_text(persona, "이어폰", 41900, "쿠팡"))
 
 
 class BriefingTest(unittest.TestCase):
