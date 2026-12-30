@@ -9,9 +9,8 @@ from ...fun import parse_birthday
 from ...routine import parse_clock
 from ...weather import geocode
 from ..theme import BG, DANGER, FONT, SUBTLE, TEXT, button, checkbox, entry
-from .dialog import Dialog
+from .dialog import ScrollDialog
 
-MAX_BODY_HEIGHT = 580
 CHATTER_CHOICES = ("많이", "보통", "조금", "끄기")
 NOTIFY_CHOICES = (
     ("notify_welcome", "돌아왔을 때 인사"),
@@ -22,7 +21,7 @@ NOTIFY_CHOICES = (
 )
 
 
-class RoutineSettingsWindow(Dialog):
+class RoutineSettingsWindow(ScrollDialog):
     """Morning briefing time and weather city, evening wrap-up time, and away / break / water reminders."""
 
     def __init__(self, master: tk.Misc, settings: CompanionSettings, on_save: Callable[..., None]) -> None:
@@ -97,42 +96,7 @@ class RoutineSettingsWindow(Dialog):
         self.save_button = button(actions, "저장", self._save)
         self.save_button.pack(side="right")
         button(actions, "취소", self.destroy, primary=False).pack(side="right", padx=6)
-        self._bind_wheel(self._canvas)
-        self._bind_wheel(body)
-
-    def _make_body(self) -> tk.Frame:
-        # Scrollable middle so the window fits small screens; buttons stay pinned below.
-        self._footer = tk.Frame(self, bg=BG)
-        self._footer.pack(side="bottom", fill="x", padx=24, pady=(0, 16))
-        self._canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
-        self._canvas.pack(side="left", fill="both", expand=True)
-        self._bar = tk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
-        self._canvas.configure(yscrollcommand=self._bar.set)
-        body = tk.Frame(self._canvas, bg=BG)
-        self._canvas.create_window((24, 20), window=body, anchor="nw")
-        body.bind("<Configure>", self._fit_body)
-        return body
-
-    def _fit_body(self, _event: object = None) -> None:
-        width, height = self.body.winfo_reqwidth() + 48, self.body.winfo_reqheight() + 40
-        shown = min(height, MAX_BODY_HEIGHT)
-        self._canvas.configure(width=width, height=shown, scrollregion=(0, 0, width, height))
-        if height > shown:
-            self._bar.pack(side="right", fill="y", before=self._canvas)
-        else:
-            self._bar.pack_forget()
-
-    def _bind_wheel(self, widget: tk.Misc) -> None:
-        """Wheel scrolling on the widget and every descendant (labels and entries would otherwise swallow it)."""
-        widget.bind("<MouseWheel>", lambda e: self._scroll(-1 if e.delta > 0 else 1), add="+")
-        widget.bind("<Button-4>", lambda _e: self._scroll(-1), add="+")
-        widget.bind("<Button-5>", lambda _e: self._scroll(1), add="+")
-        for child in widget.winfo_children():
-            self._bind_wheel(child)
-
-    def _scroll(self, step: int) -> None:
-        if self.body.winfo_reqheight() + 40 > self._canvas.winfo_height():
-            self._canvas.yview_scroll(step, "units")
+        self._bind_wheel()
 
     def _section(self, parent: tk.Misc, title: str) -> None:
         tk.Label(parent, text=title, font=(FONT, 11, "bold"), bg=BG, fg=TEXT).pack(anchor="w", pady=(14, 4))

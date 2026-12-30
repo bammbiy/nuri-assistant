@@ -154,8 +154,7 @@ class MenuMixin:
                     self.after(HELD_NOTICE_DELAY_MS + index * HELD_NOTICE_GAP_MS, lambda m=message, e=expression: self.say(m, e))
                 self._held_notices.clear()
                 if self._setup_held:
-                    self._setup_held = False
-                    self.after(HELD_NOTICE_DELAY_MS, self.open_setup_check)
+                    self.after(HELD_NOTICE_DELAY_MS, self._on_setup_needed)
 
         try:
             CharacterPicker(self, list(PERSONAS.values()), self.persona.id, picked, remember=not self.settings.pick_on_start)

@@ -4,7 +4,7 @@ import tkinter as tk
 from collections.abc import Callable
 
 from ...classic.tools import RenameAction
-from ..theme import BG, DANGER, FONT, SUBTLE, TEXT, TODAY, button, draw_pill, fit
+from ..theme import BG, DANGER, FONT, SUBTLE, TEXT, TODAY, button, draw_pill, fit, fit_height
 from .cards import PAD, ScrollCanvasMixin, draw_card
 
 WIDTH = 520
@@ -21,7 +21,7 @@ class RenamePreviewWindow(ScrollCanvasMixin, tk.Toplevel):
         super().__init__(master)
         self.title("파일 이름 정리 미리보기")
         self.configure(bg=BG)
-        self.geometry(f"{WIDTH}x560")
+        self.geometry(f"{WIDTH}x{fit_height(self, 560)}")
         self.minsize(420, 320)
         self.attributes("-topmost", True)
         self.action = action

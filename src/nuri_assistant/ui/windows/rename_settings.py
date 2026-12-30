@@ -11,7 +11,7 @@ from ...classic.core import (
 )
 from ...companion import CompanionSettings
 from ..theme import ACCENT_DARK, BG, DANGER, FONT, SOFT, SOFT_HOVER, SUBTLE, TEXT, TODAY, button, checkbox, entry
-from .dialog import Dialog
+from .dialog import ScrollDialog
 
 PRESETS = ("{날짜}_{매체}_{페이지}", "{매체}-{날짜}-{페이지}", "{날짜}-{매체}-p{페이지}", "{연도}-{월}-{일}_{페이지}")
 EXAMPLE_MEDIA = "ja00"
@@ -24,7 +24,7 @@ def parse_extensions(text: str) -> list[str]:
     return list(dict.fromkeys("." + word.lower().lstrip(".") for word in words if word.strip(".")))
 
 
-class RenameSettingsWindow(Dialog):
+class RenameSettingsWindow(ScrollDialog):
     """Name rule, default media code, file types and skip-done option for renaming files from chat."""
 
     def __init__(self, master: tk.Misc, settings: CompanionSettings, on_save: Callable[..., None]) -> None:
@@ -71,14 +71,15 @@ class RenameSettingsWindow(Dialog):
         tk.Label(row, text="개 넘게 쌓이면 정리하자고 하기 (하루 한 번, 파일 이름만 봐요)", font=(FONT, 10), bg=BG,
                  fg=TEXT).pack(side="left")
 
-        self.notice = tk.Label(body, text="", font=(FONT, 9), bg=BG, fg=DANGER, anchor="w")
+        self.notice = tk.Label(self._footer, text="", font=(FONT, 9), bg=BG, fg=DANGER, anchor="w")
         self.notice.pack(fill="x", pady=(8, 0))
-        actions = tk.Frame(body, bg=BG)
+        actions = tk.Frame(self._footer, bg=BG)
         actions.pack(fill="x", pady=(8, 0))
         button(actions, "저장", self._save).pack(side="right")
         button(actions, "취소", self.destroy, primary=False).pack(side="right", padx=6)
         button(actions, "기본값", self._reset, primary=False).pack(side="left")
         self._update_example()
+        self._bind_wheel()
 
     # ----- building blocks ------------------------------------------------------------
 

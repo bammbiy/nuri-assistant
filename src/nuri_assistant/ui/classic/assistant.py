@@ -9,6 +9,7 @@ from ...classic.commands import interpret_file_command
 from ...classic.core import RenameInput, apply_batch_rename, preview_batch, scan_files
 from ...classic.shopping import ProductCandidate, ShoppingAdvisorError, advise_purchase, evaluate_purchase
 from ...classic.storage import HistoryStore
+from ..theme import fit_height
 
 
 class AssistantWindow(tk.Toplevel):
@@ -17,15 +18,15 @@ class AssistantWindow(tk.Toplevel):
     def __init__(self, parent: tk.Misc, history: HistoryStore) -> None:
         super().__init__(parent)
         self.title("Nuri Assistant")
-        self.geometry("1060x700")
-        self.minsize(900, 580)
+        self.geometry(f"1060x{fit_height(self, 700)}")
+        self.minsize(900, 480)
         self.history = history
         self.file_previews = []
         self.products: list[ProductCandidate] = []
 
         self.folder_var = tk.StringVar()
-        self.command_var = tk.StringVar(value="20260715 ja00 1부터 파일명 정리해줘")
-        self.file_status_var = tk.StringVar(value="폴더와 요청을 입력하면 실행 전 변경 목록을 만듭니다.")
+        self.command_var = tk.StringVar()
+        self.file_status_var = tk.StringVar(value="폴더와 요청을 입력하면 실행 전 변경 목록을 만듭니다. 요청 예: 20260715 ja00 1부터 파일명 정리해줘")
         self.product_name_var = tk.StringVar()
         self.price_var = tk.StringVar()
         self.rating_var = tk.StringVar(value="0")

@@ -8,10 +8,12 @@ from collections.abc import Callable
 
 from ..ink import Sheet, available, flat, show
 from ..studio import studio_of
-from ..theme import BG, HEAD, INK, PAPER
+from ..theme import BG, HEAD, INK, PAPER, fit_height
 
 POLL_MS = 100
 BAND = 68  # height of the inked title band
+MAX_BODY_HEIGHT = 580  # taller ScrollDialog bodies scroll
+FOOTER_GAP = 16
 
 
 class Dialog(tk.Toplevel):
@@ -109,3 +111,48 @@ class Dialog(tk.Toplevel):
             self.after_cancel(self._poll_id)
             self._poll_id = None
         super().destroy()
+
+
+class ScrollDialog(Dialog):
+    """A long dialog: ``body`` scrolls when the screen is too low, the buttons in ``_footer`` stay in view."""
+
+    def _make_body(self) -> tk.Frame:
+        self._footer = tk.Frame(self, bg=BG)
+        self._footer.pack(side="bottom", fill="x", padx=24, pady=(0, FOOTER_GAP))
+        self._canvas = tk.Canvas(self, bg=BG, highlightthickness=0, bd=0)
+        self._canvas.pack(side="left", fill="both", expand=True)
+        self._bar = tk.Scrollbar(self, orient="vertical", command=self._canvas.yview)
+        self._canvas.configure(yscrollcommand=self._bar.set)
+        body = tk.Frame(self._canvas, bg=BG)
+        self._canvas.create_window((24, 20), window=body, anchor="nw")
+        body.bind("<Configure>", self._fit_body)
+        return body
+
+    def _fit_body(self, _event: object = None) -> None:
+        width, height = self.body.winfo_reqwidth() + 48, self.body.winfo_reqheight() + 40
+        around = BAND + self._footer.winfo_reqheight() + FOOTER_GAP
+        shown = min(height, MAX_BODY_HEIGHT, fit_height(self, height + around) - around)
+        self._canvas.configure(width=width, height=shown, scrollregion=(0, 0, width, height))
+        if height > shown:
+            self._bar.pack(side="right", fill="y", before=self._canvas)
+        else:
+            self._bar.pack_forget()
+
+    def _bind_wheel(self, widget: tk.Misc | None = None) -> None:
+        """Wheel scrolling on every widget of the body (labels and entries would otherwise swallow it).
+
+        Call it at the end of ``__init__``, when the body and the footer are filled.
+        """
+        if widget is None:
+            self._bind_wheel(self._canvas)  # the body is not its child
+            widget = self.body
+            self._fit_body()
+        widget.bind("<MouseWheel>", lambda e: self._scroll(-1 if e.delta > 0 else 1), add="+")
+        widget.bind("<Button-4>", lambda _e: self._scroll(-1), add="+")
+        widget.bind("<Button-5>", lambda _e: self._scroll(1), add="+")
+        for child in widget.winfo_children():
+            self._bind_wheel(child)
+
+    def _scroll(self, step: int) -> None:
+        if self.body.winfo_reqheight() + 40 > self._canvas.winfo_height():
+            self._canvas.yview_scroll(step, "units")

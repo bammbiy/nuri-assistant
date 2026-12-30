@@ -48,12 +48,12 @@ class ConversationMixin:
     def _on_update(self, visible: str, expression: str | None) -> None:
         if visible:
             self._start_talking()
-            self.say(visible, expression)
+            self.say(visible, expression, latest=True)
 
     def _on_done(self, text: str, expression: str | None, actions: list, spoken: str, voiced: bool = False) -> None:
         self.talking = self._voice_playing  # the streamed voice may still be speaking
         self.gain("chat")
-        self.say(text, expression)
+        self.say(text, expression, latest=True)
         if not voiced:  # nothing streamed for the final answer: speak <ja> or a translation afterwards, as before
             self.speak(text, japanese=spoken)
         self._set_busy(False)
@@ -89,9 +89,11 @@ class ConversationMixin:
             self.say(message, expression)
 
     def _on_setup_needed(self) -> None:
-        if self.state() == "withdrawn":  # the picker is still open: open it after picking
+        # One window at a time on the first run: the picker, the privacy notice, then this one.
+        if self.state() == "withdrawn" or not self.settings.privacy_shown:
             self._setup_held = True
         else:
+            self._setup_held = False
             self.open_setup_check()
 
     def _set_busy(self, busy: bool) -> None:

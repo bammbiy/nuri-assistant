@@ -17,7 +17,7 @@ from ...classic.core import (
 from ...classic.metadata import infer_metadata
 from ...classic.storage import HistoryStore, WorkProfile, load_profiles, save_profile
 from ...paths import HISTORY_DB, PROFILES_PATH
-from ..theme import apply_default_fonts
+from ..theme import apply_default_fonts, fit_height
 from .assistant import AssistantWindow
 
 
@@ -34,8 +34,8 @@ class NuriAssistantApp(tk.Toplevel):
     def __init__(self, master: tk.Misc | None = None, history: HistoryStore | None = None) -> None:
         super().__init__(master)
         self.title("Nuri Assistant")
-        self.geometry("1180x760")
-        self.minsize(1040, 640)
+        self.geometry(f"1180x{fit_height(self, 760)}")
+        self.minsize(1040, 480)
         self.rowconfigure(4, weight=1)
         self.columnconfigure(0, weight=1)
 

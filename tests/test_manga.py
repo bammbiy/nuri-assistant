@@ -79,6 +79,10 @@ class ShapeTest(unittest.TestCase):
         for kit in KITS.values():
             self.assertTrue(shapes.pattern(kit.motif, 0, 0, 200, 100))
             self.assertTrue(shapes.burst(kit, 200, 50, 400, 100))
+        for persona_id in ("yuki", "hinata", "sakura"):  # stickers stay on the edges, off the rows of text
+            for sticker in shapes.burst(KITS[persona_id], 200, 73, 400, 146):
+                middle = sum(y for _x, y in sticker) / len(sticker)
+                self.assertTrue(middle < 20 or middle > 126, (persona_id, middle))
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ from ..theme import FONT, INK
 
 TAG = "bubble"
 BUBBLE_FONT = (FONT, 11, "bold")
-# Long text is trimmed from the front until the bubble's top stays below this y.
+# Long text is trimmed until the bubble's top stays below this y.
 MIN_TOP = 8
 TAIL = 24  # px between the balloon and the head
 CENTRED_LINES = 3  # longer text reads better from the left
@@ -31,6 +31,7 @@ class SpeechBubble:
         self.studio = studio
         self.text = ""
         self.link = ""
+        self.latest = False  # a text that is too long keeps its end (chat replies) instead of its start
         self._pop_id: str | None = None
 
     def take_link(self) -> str:
@@ -71,11 +72,13 @@ class SpeechBubble:
             x1, y1, x2, y2 = canvas.bbox(item)
             return balloon_size(x2 - x1, y2 - y1, kind)
 
-        # Long replies keep their latest part visible; the full text is in the chat log.
+        # Chat replies keep their latest part (the full text is in the chat log), the app's own lines
+        # such as the briefing keep the start.
         shown = self.text
         while measure()[1] > bottom - MIN_TOP and len(shown) > 20:
-            shown = shown[max(len(shown) // 10, 1):]
-            canvas.itemconfigure(item, text="…" + shown.lstrip())
+            cut = max(len(shown) // 10, 1)
+            shown = shown[cut:] if self.latest else shown[:-cut]
+            canvas.itemconfigure(item, text="…" + shown.lstrip() if self.latest else shown.rstrip() + "…")
         x1, y1, x2, y2 = canvas.bbox(item)
         line = canvas.tk.call("font", "metrics", BUBBLE_FONT, "-linespace")
         canvas.itemconfigure(item, justify="center" if (y2 - y1) / line < CENTRED_LINES + 0.5 else "left")

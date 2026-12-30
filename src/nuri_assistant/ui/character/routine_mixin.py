@@ -159,7 +159,12 @@ class RoutineMixin:
         if self.state() == "withdrawn":  # still picking a character
             self.after(PRIVACY_DELAY_MS, self._first_privacy_notice)
             return
-        PrivacyWindow(self, lambda: self._update_settings(privacy_shown=True))
+        PrivacyWindow(self, self._privacy_read)
+
+    def _privacy_read(self) -> None:
+        self._update_settings(privacy_shown=True)
+        if self._setup_held:
+            self.after_idle(self._on_setup_needed)
 
     # ----- closeness, fortune --------------------------------------------------------
 

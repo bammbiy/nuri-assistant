@@ -8,8 +8,10 @@ from .. import dpi
 from ..manga import INK, PAPER
 from ..manga.kit import GREY, KITS, RULE
 from ..paths import FONTS_DIR
+from ..screen import work_area
 from . import ink
 
+TITLE_BAR = 40  # px kept for the title bar and border of a window
 BUNDLED_FONT = "Pretendard"  # shipped in assets/fonts, like the headline font (both OFL 1.1)
 
 
@@ -103,6 +105,13 @@ def fit(text: str, font: tuple, max_width: int) -> str:
     while text and measure(text + "…") > max_width:
         text = text[:-1]
     return text.rstrip() + "…"
+
+
+def fit_height(window: tk.Misc, height: int) -> int:
+    """``height``, or less on a low screen, so that the bottom buttons stay above the taskbar."""
+
+    area = work_area(window.winfo_screenwidth(), window.winfo_screenheight())
+    return min(height, area.bottom - area.top - TITLE_BAR)
 
 
 def entry(parent: tk.Misc, width: int = 20, show: str = "") -> tk.Entry:

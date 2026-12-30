@@ -223,7 +223,7 @@ def focus_lines(cx: float, cy: float, rx: float, ry: float, count: int = 120, re
 
 
 def burst(kit: Kit, cx: float, cy: float, width: float, height: float) -> list[Polygon]:
-    """Background of a panel that wants attention; the middle row stays clear for text and buttons."""
+    """Background of a panel that wants attention; the rows of text and buttons stay clear."""
 
     if kit.motif in ("dot", "slash"):
         return focus_lines(cx, cy, width * 0.43, height * 0.4, 150)
@@ -235,6 +235,6 @@ def burst(kit: Kit, cx: float, cy: float, width: float, height: float) -> list[P
     for i in range(34):
         a, q = i * 2.4, 0.5 + 0.5 * (i * 7 % 10) / 10
         y = math.sin(a) * height * 0.5 * (0.8 + 0.3 * q)
-        if abs(y) > 26:
+        if abs(y) > max(height * 0.5 - 14, 26):  # along the top and bottom edges only
             out += motif(kit.motif, cx + math.cos(a) * width * 0.5 * (0.82 + 0.2 * q), cy + y, 4 + q * 6)
     return out

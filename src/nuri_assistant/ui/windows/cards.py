@@ -11,7 +11,7 @@ from ...manga import shapes
 from ...manga.shapes import Polygon
 from .. import ink
 from ..studio import studio_of
-from ..theme import BG, DANGER, FONT, GREY, HEAD, INK, PAPER, button, entry
+from ..theme import BG, DANGER, FONT, GREY, HEAD, INK, PAPER, button, entry, fit_height
 
 
 PAD = 20
@@ -73,7 +73,7 @@ class CardListWindow(ScrollCanvasMixin, tk.Toplevel):
         self.page = INK if self.kit.dark else PAPER
         self.title(title)
         self.configure(bg=self.page)
-        self.geometry(f"{size[0]}x{size[1]}")
+        self.geometry(f"{size[0]}x{fit_height(self, size[1])}")
         self.minsize(size[0], min_height)
         self.attributes("-topmost", True)
         self.store = store

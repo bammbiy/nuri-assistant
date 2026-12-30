@@ -95,12 +95,15 @@ class CharacterMixin:
 
     # ----- speech bubble ----------------------------------------------------------
 
-    def say(self, text: str, expression: str | None = None) -> None:
+    def say(self, text: str, expression: str | None = None, latest: bool = False) -> None:
+        """``latest``: a text too long for the bubble shows its end (chat replies), not its start."""
+
         self.chatter.reset(datetime.now())  # idle talk never comes right after another line
         if expression:
             self.set_expression(expression)
             self._relax_later(RELAX_BASE_MS + min(len(text) * RELAX_PER_CHAR_MS, RELAX_MAX_EXTRA_MS))
         self._mouth_text(text)
+        self.bubble.latest = latest
         self._show_bubble(text, pop=True)
 
     def _relax_later(self, delay_ms: int) -> None:

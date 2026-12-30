@@ -300,6 +300,54 @@ class UiSmokeTest(unittest.TestCase):
         self.assertEqual(app._floor, floor)
         self.assertEqual(self.errors, [])
 
+    def test_first_start_is_empty_and_opens_one_window_at_a_time(self) -> None:
+        # Nothing of ours in a new user's lists, and the notice and the setup window do not pile up.
+        app = self.app
+        ever = (datetime.now() - timedelta(days=4000), datetime.now() + timedelta(days=4000))
+        for found in (app.schedule.between(*ever), app.todos.open(), app.todos.recently_done(5), app.watches.all(), app.memos.all(),
+                      app.store.recent(app.persona.id, 5)):
+            self.assertEqual(list(found), [])
+        app._update_settings(privacy_shown=False)
+        app._first_privacy_notice()
+        app._on_setup_needed()
+        self.assertEqual([window.title() for window in self._toplevels()], ["처음 오신 걸 환영해요"])
+        self._toplevels()[0]._close()
+        app.update()
+        self.assertEqual([window.title() for window in self._toplevels()], ["준비 확인"])
+        self.assertEqual(self.errors, [])
+
+    def test_file_assistant_starts_without_a_command(self) -> None:
+        self.assertEqual(self._open_and_draw("파일/구매 비서").command_var.get(), "")
+
+    def test_windows_fit_a_low_screen(self) -> None:
+        from unittest import mock
+
+        from src.nuri_assistant.screen import Rect
+        from src.nuri_assistant.ui import theme
+
+        with mock.patch.object(theme, "work_area", lambda *_size: Rect(0, 0, 1280, 680)):  # 1080p at 150%
+            for label in MENU_WINDOWS:
+                if label == "비서 선택…":  # borderless
+                    continue
+                with self.subTest(label):
+                    window = self._open_and_draw(label)
+                    self.assertLessEqual(window.winfo_height(), 680 - 30)
+                    window.destroy()
+        self.assertEqual(self.errors, [])
+
+    def test_long_lines_keep_their_start_and_replies_their_end(self) -> None:
+        app = self.app
+        text = "처음 일정. " + "가운데 이야기. " * 60 + "마지막 문장"
+
+        def shown() -> str:
+            return "".join(app.canvas.itemcget(item, "text") for item in app.canvas.find_withtag("bubble") if app.canvas.type(item) == "text")
+
+        app._update_settings(animated=False)
+        app.say(text)
+        self.assertTrue(shown().startswith("처음 일정") and shown().endswith("…"))
+        app.say(text, latest=True)
+        self.assertTrue(shown().startswith("…") and shown().endswith("마지막 문장"))
+
     def test_menu_list_is_complete(self) -> None:
         # A new menu entry must be added to one of the lists above (or to the skipped ones).
         skipped = {"내 이름 설정", "이 캐릭터의 기억 지우기", "종료", "윈도우 시작할 때 켜기"}

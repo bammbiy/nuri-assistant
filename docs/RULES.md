@@ -58,7 +58,7 @@ src/nuri_assistant/
     │               rename_settings(파일 정리 설정: 이름 형식·기본 매체코드·파일 종류·정리된 파일 건너뛰기),
     │               routine_settings(생활 알림 설정: 브리핑·하루 정리 시각, 날씨 도시, 혼잣말 빈도·알림 종류별 끄기·전체 화면 조용히, 자리 비움·쉬는 시간·물 알림),
     │               privacy(첫 실행·메뉴 "개인정보 안내": 밖으로 나가는 것과 보지 않는 것),
-    │               dialog(설정 창 공용 바탕 Dialog: 제목·여백·Esc·느린 작업 돌리기),
+    │               dialog(설정 창 공용 바탕 Dialog: 제목·여백·Esc·느린 작업 돌리기. 긴 창은 본문만 스크롤되는 ScrollDialog),
     │               cards(카드 목록 창 공용 바탕 CardListWindow: 머리글·입력 줄·빈 화면·두 번 눌러 삭제, 스크롤만 필요하면 ScrollCanvasMixin)
     └── classic/    desktop(파일 정리 도구), assistant(옛 파일/구매 비서 창)
 tests/           test_<영역>.py (ui_smoke: 앱을 띄워 메뉴의 창을 모두 여는 확인, classic, companion, schedule, pricewatch, todo_focus_voice, announcements, services, entry, screen, presence, weather, routine, affection, memo, pcwatch, fun, interaction, autostart)
@@ -132,7 +132,7 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 - 정각 알림(`hourly_chime`, 기본 꺼짐): 8~23시 정각부터 3분 안(`CHIME_WINDOW_MIN`)에 `_routine_step`이 한 번(`last_chime` = "YYYY-MM-DDTHH"), 브리핑·하루 정리·기념일 뒤 1분이 지나야. 바쁘거나 전체 화면·집중 타이머 중이면 그 시각은 건너뜀. 명절·계절 첫날은 기념일과 같은 자리(`last_occasion`, `notify_occasion`)에서 생일·N일이 없는 날에만. 설날·추석은 `fun/seasons.py` 표가 2030년까지라 그 뒤는 표를 늘려야 함.
 - 가벼운 모드(`light_mode`, AI 설정): 음성 끔(`_voice_on()`이 거짓, 시스템 프롬프트에도 `<ja>` 요청 안 함), 깜박임 간격 2배(`LIGHT_SLOWDOWN`), 대기 표정 바꾸기 없음, 모델에 보내는 지난 대화 최대 10개(`LIGHT_HISTORY`). `num_ctx`는 줄이지 않음(시스템 프롬프트+도구 설명이 2048을 넘어 앞이 잘림). 작은 모델(`qwen3:4b`)은 권유만 하고 자동으로 바꾸지 않음.
 - 캘린더 연결(`schedule/ical.py` 해석기, `schedule/calsync.py`, 창 `ui/windows/calendar_settings.py`, `ui/character/calendar_mixin.py`, 설정 `calendar_urls` 최대 3개, 기본 비어 있음): iCal 주소(http·https·webcal)나 `.ics` 파일을 켤 때 5초 뒤와 30분마다 읽어 오늘-1일부터 90일치를 `schedule_events`에 `source="ical"`로 넣습니다(읽기 전용, 캘린더는 고치지 않음). 가져온 일정은 알림·브리핑·일정 창에 그대로 섞이고, 앱에서 지울 수 없습니다(`delete`가 거부, 취소 도구도 안내만, 일정 창에는 "캘린더" 표시). 다시 읽을 때 `external_id`(uid|시작)로 맞춰 알림 여부를 유지하고, 읽기 실패면 기존 것을 그대로 둡니다(주기 동기화 실패는 조용히 넘어감). 해석기는 외부 패키지 없이 반복(DAILY·WEEKLY·MONTHLY·YEARLY, INTERVAL·COUNT·UNTIL·BYDAY·BYMONTHDAY), EXDATE, RECURRENCE-ID, 종일·UTC·TZID를 다루고, 모르는 규칙은 첫 발생만 냅니다. 기간(DTEND)은 읽지 않아 여러 날 일정은 시작일만. Windows에는 시간대 데이터가 없어 TZID를 못 바꾸면 그 시각을 로컬로 봅니다(exe에는 `tzdata`를 같이 묶음).
-- 준비 확인(`companion/setup_check.py`, 창 `ui/windows/setup_check.py`, 메뉴 "준비 확인…"): Ollama 실행·모델 설치·음성(켰을 때만, 선택 단계)을 단계로 보여 주고, 모델이 없으면 "모델 받기"가 Ollama의 `/api/pull`로 받습니다(`OllamaClient.pull`, 진행률 표시). 앱을 켰을 때 준비가 안 돼 있으면 말풍선과 함께 창이 자동으로 뜹니다. 비서 선택 중이면 선택 뒤로 미루고(`_setup_held`), 윈도우 시작과 함께 켜졌으면(`--autostart`) 말풍선만. 설정 저장 뒤의 확인에서는 창을 열지 않습니다.
+- 준비 확인(`companion/setup_check.py`, 창 `ui/windows/setup_check.py`, 메뉴 "준비 확인…"): Ollama 실행·모델 설치·음성(켰을 때만, 선택 단계)을 단계로 보여 주고, 모델이 없으면 "모델 받기"가 Ollama의 `/api/pull`로 받습니다(`OllamaClient.pull`, 진행률 표시). 앱을 켰을 때 준비가 안 돼 있으면 말풍선과 함께 창이 자동으로 뜹니다. 비서 선택 중이거나 첫 실행 안내(개인정보)를 아직 안 닫았으면 그 뒤로 미루고(`_setup_held`, 첫 실행 창은 한 번에 하나), 윈도우 시작과 함께 켜졌으면(`--autostart`) 말풍선만. 설정 저장 뒤의 확인에서는 창을 열지 않습니다.
 - 선명하게 보기(`dpi.py`, 메뉴 체크 `sharp_display`, 기본 꺼짐): 켜면 `app.main()`이 첫 창을 만들기 전에 `SetProcessDpiAwareness(1)`을 부르고, `theme.apply_default_fonts`가 Tk 배율을 96dpi로 고정합니다(글꼴이 픽셀 레이아웃과 어긋나지 않게). 125%·150% 화면에서 Windows가 창을 늘리지 않아 또렷하지만 그만큼 작게 보입니다. 다음 실행부터 적용. 그림과 레이아웃을 배율만큼 키우는 방식은 모든 창의 픽셀 좌표를 바꿔야 해서 하지 않았습니다.
 - exe 묶음(`tools/build_exe.py`, PyInstaller 폴더 방식): `paths.FROZEN`이면 그림·글꼴은 `sys._MEIPASS/assets`에서 찾고, 시작 프로그램 등록은 exe 자신(`"…\NuriAssistant.exe" --autostart`). 원본 시트(`reference_*`)는 묶지 않습니다. `--selfcheck`는 임시 폴더로 캐릭터 창을 띄웠다 닫고 종료 코드 0/1(안내창 없음)이라 빌드 확인에만 씁니다. 새 데이터 폴더를 `assets/` 밖에 만들면 빌드 스크립트에도 넣어야 합니다.
 - 윈도우 시작 때 켜기(`autostart.py`, 메뉴 체크): 설정 파일이 아니라 레지스트리 값이 진실. 켜면 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`에 `NuriAssistant` = `"pythonw.exe" "…\src\run_nuri.py" --autostart`, 끄면 그 값만 지움. 기본 꺼짐, Windows 아니면 메뉴가 회색. `--autostart`로 켜지면 비서 선택 화면 없이 마지막 캐릭터로 시작하고, 첫 인사는 말풍선만(로그인 직후엔 VOICEVOX가 아직 안 떠 있음). 저장소 폴더를 옮기면 다시 켜야 함.
@@ -147,6 +147,9 @@ docs/                          RULES.md(이 문서), TODO.md(남은 일)
 - 비서별 차이(색·컷 기울기와 간격·컷 모양·무늬·효과 글자·한마디)는 `manga/kit.py`의 `KITS` 한 표에만 적습니다. 무늬와 색은 서로 겹치지 않고 먹 글자와 명암비 4.5를 넘어야 합니다(`tests/test_manga.py`). 앱 대사로 쓰는 것은 `announcements.py`의 `day_line`·`price_text`가 조립합니다.
 - 비서 자리는 창마다 다릅니다: 할 일은 맨 위, 일정은 맨 아래, 최저가는 목표가에 닿은 컷 안.
 - 창 안의 움직임(컷 등장, 말풍선, 체크와 "끝!", 비서 바꾸기)은 1초 12장이고 사용자가 뭔가 했을 때만 나옵니다. 가벼운 모드·"움직이는 그림" 꺼짐·Pillow 없음이면 끕니다(`studio.lively`).
+- 창 높이는 `theme.fit_height`로 작업 영역 안에 맞춥니다(1080p에 배율 150%면 쓸 수 있는 높이가 약 680). 긴 설정 창은 `ScrollDialog`를 쓰고 버튼은 `_footer`에 둡니다.
+- 말풍선에 다 안 들어가는 글은 앱이 하는 말(브리핑 등)이면 앞부분을, 대화 답변이면 끝부분을 보여 줍니다(`say(latest=True)`).
+- 입력칸에 예시를 실제 값으로 넣어 두지 않습니다. 힌트나 안내 줄에 적습니다. 새 사용자의 목록은 모두 비어 있어야 합니다(`test_first_start_is_empty_and_opens_one_window_at_a_time`).
 - 확인 카드가 떠 있는 동안 캐릭터는 `CARD_LIFT`만큼 올라가 얼굴이 가려지지 않습니다(`CharacterMixin._floor`).
 - 말풍선 모양은 표정 태그를 따릅니다(`balloon_kind`): 보통은 둥글게, 기쁨은 구름, 화남은 뾰족, 부끄러움은 점선. 크기는 글자 크기에서 `balloon_size`가 계산합니다. 대화 기록 창은 얼굴 컷과 말풍선으로 그립니다.
 - 글꼴은 앱에 같이 들어 있는 **Pretendard**(본문, Regular·Bold)와 **Black Han Sans**(제목·숫자·효과 글자)입니다(`assets/fonts/`, 둘 다 OFL 1.1, 라이선스 파일 포함). `theme.FONT`와 `theme.HEAD`만 쓰고 글꼴 이름을 직접 적지 않습니다. Windows는 `AddFontResourceEx(FR_PRIVATE)`로 이 프로세스에만 등록하고(설치 안 함), 실패하면 맑은 고딕. 새 Tk 루트를 만들면 `apply_default_fonts(root)`로 메뉴·대화상자·ttk 글꼴도 맞춥니다. 컨테이너에서 화면을 찍을 때는 `~/.local/share/fonts`에 복사하고 `fc-cache -f`.

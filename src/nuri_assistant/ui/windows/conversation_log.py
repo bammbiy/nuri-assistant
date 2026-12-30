@@ -9,7 +9,7 @@ from ...manga import shapes
 from ...manga.kit import balloon_kind
 from ...manga.shapes import balloon_size
 from ..studio import studio_of
-from ..theme import FONT, GREY, HEAD, INK, LINE, PAPER, entry
+from ..theme import FONT, GREY, HEAD, INK, LINE, PAPER, entry, fit_height
 from .cards import SIDE, ScrollCanvasMixin
 
 WIDTH = 480
@@ -61,7 +61,7 @@ class ConversationLogWindow(ScrollCanvasMixin, tk.Toplevel):
         self.page, self.faint = (INK, LINE) if self.kit.dark else (PAPER, GREY)
         self.title(f"{persona.name} 대화 기록")
         self.configure(bg=self.page)
-        self.geometry(f"{WIDTH}x660")
+        self.geometry(f"{WIDTH}x{fit_height(self, 660)}")
         self.minsize(400, 400)
         self.persona = persona
         self.rows = [dict(row, content=clean_content(row["role"], row["content"]), mood=mood_of(row["role"], row["content"]))
