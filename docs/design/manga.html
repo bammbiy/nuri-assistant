@@ -9,12 +9,19 @@ body{margin:0;padding:32px;background:#c9ced3;display:flex;flex-wrap:wrap;gap:36
 body.dark{background:#23282e}
 svg{display:block;font-family:Pre,'Malgun Gothic',sans-serif;font-weight:600;font-size:14px}
 .h{font-family:Han,sans-serif;font-weight:400}
+section{display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start;width:1420px}
 </style></head><body>
-<svg id="char" width="415" height="560"></svg>
+<svg width="0" height="0" style="position:absolute">
+<filter id="cut" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur in="SourceAlpha" stdDeviation="2.2"/><feComponentTransfer><feFuncA type="linear" slope="14" intercept="-.9"/></feComponentTransfer><feComposite operator="in" in2="SourceAlpha" result="x"/>
+<feGaussianBlur in="SourceAlpha" stdDeviation="2.2"/><feComponentTransfer result="m"><feFuncA type="linear" slope="14" intercept="-.7"/></feComponentTransfer><feFlood flood-color="#f4f4f3"/><feComposite in2="m" operator="in" result="p"/><feMerge><feMergeNode in="p"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="mono" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncR type="table" tableValues=".11 .2 .5 .84 .955"/><feFuncG type="table" tableValues=".1 .2 .5 .84 .955"/><feFuncB type="table" tableValues=".12 .2 .5 .84 .955"/></feComponentTransfer></filter></svg>
+<section id="s1"><svg id="char" width="415" height="560"></svg>
 <svg id="todo" width="440" height="530"></svg>
 <svg id="log" width="460" height="620"></svg>
 <svg id="pick" width="880" height="640"></svg>
-<svg id="moods" width="480" height="640"></svg>
+<svg id="moods" width="480" height="640"></svg></section>
+<section id="s2" style="margin-top:36px"><svg id="akane" width="415" height="560"></svg><svg id="sakura" width="415" height="560"></svg><svg id="yuki" width="415" height="560"></svg>
+<svg id="plan" width="430" height="600"></svg><svg id="price" width="460" height="600"></svg><svg id="settings" width="440" height="600"></svg></section>
 <script>
 // Mock-up only. Shapes are plain polygons, so they can be redrawn on a Tk canvas or with Pillow.
 const INK='#1d1a1e',PAPER='#f4f4f3',GREY='#6b676d',RULE='#c9c7ca';
@@ -31,15 +38,24 @@ const face=(id,mood,cx,cy,k)=>img(id,mood,cx-205*k,cy-188*k,k);
 function tone(x,y,w,h,c,up=false,step=7){let s='';for(let r=0;r*step<h;r++){const t=r*step/h,q=(up?t:1-t)*step*.62;if(q<.5)continue;for(let i=0;i*step<w+step;i++)s+=`<circle cx="${x+i*step+(r%2)*step/2}" cy="${y+r*step}" r="${q.toFixed(2)}" fill="${c}"/>`}return s}
 function focus(cx,cy,rx,ry,c,n=90,R=520){let s='';for(let i=0;i<n;i++){const a=i/n*6.283+rnd()*.05,w=.006+rnd()*.016,k=1+rnd()*.35;s+=poly([[cx+Math.cos(a)*rx*k,cy+Math.sin(a)*ry*k],[cx+Math.cos(a-w)*R,cy+Math.sin(a-w)*R],[cx+Math.cos(a+w)*R,cy+Math.sin(a+w)*R]],c)}return s}
 // Speech balloon: body and tail share one outline; the ink is heavier at the lower right, like a pen line.
-function balloon(x,y,w,h,tip,o={}){const cx=x+w/2,cy=y+h/2,pts=[],kind=o.kind||'normal',n=kind==='angry'?28:kind==='joy'?120:72;
- for(let i=0;i<n;i++){const a=i/n*6.283,c=Math.cos(a),s=Math.sin(a),e=2/(kind==='angry'?2:kind==='joy'?2.3:3.1);let k=1;
-  if(kind==='angry')k=i%2?0.84:1.04+(i%3)*.05;else if(kind==='joy')k=.93+.1*Math.abs(Math.sin(a*7));
-  pts.push([cx+Math.sign(c)*Math.abs(c)**e*w/2*k,cy+Math.sign(s)*Math.abs(s)**e*h/2*k])}
- let t='';if(tip&&kind==='angry'){let b=0,m=1e9;pts.forEach((q,i)=>{const d=Math.hypot(q[0]-tip[0],q[1]-tip[1]);if(i%2===0&&d<m){m=d;b=i}});pts[b]=tip}else if(tip){const dx=tip[0]-cx,dy=tip[1]-cy,L=Math.hypot(dx,dy),nx=-dy/L*9,ny=dx/L*9;
-  const bx=cx+dx*(o.root||.45),by=cy+dy*(o.root||.45);t=[[bx+nx,by+ny],tip,[bx-nx,by-ny]]}
- const f=o.fill||PAPER,g=(dx,dy,fill,sw)=>`<g transform="translate(${dx} ${dy})">${poly(pts,fill,INK,sw)}${t?poly(t,fill,INK,sw):''}</g>`;
- if(kind==='whisper')return `<polygon points="${P(pts)}" fill="${f}"/>${t?poly(t,f,INK,1.5):''}<polygon points="${P(pts)}" fill="${f}" stroke="${INK}" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>`;
- return g(1.5,2,INK,4)+g(0,0,INK,4)+poly(pts,f)+(t?poly(t,f):'')}
+function outline(w,h,n,e){const q=[];for(let i=0;i<=720;i++){const a=i/720*2*Math.PI,c=Math.cos(a),s=Math.sin(a);q.push([Math.sign(c)*Math.abs(c)**e*w/2,Math.sign(s)*Math.abs(s)**e*h/2])}
+ const L=[0];for(let i=1;i<q.length;i++)L.push(L[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));
+ const out=[];for(let i=0,j=0;i<n;i++){const t=L[720]*i/n;while(L[j+1]<t)j++;out.push(q[j])}return out}
+function balloon(x,y,w,h,tip,o={}){const cx=x+w/2,cy=y+h/2,kind=o.kind||'normal';let d='';
+ const at=(q,k=0)=>{const L=Math.hypot(q[0]/w,q[1]/h);return[cx+q[0]+q[0]/w/L*k,cy+q[1]+q[1]/h/L*k]},j=q=>q.map(v=>v.toFixed(1)).join();
+ if(kind==='angry'){const n=2*Math.round((w+h)/26),b=outline(w,h,n,.8).map((q,i)=>at(q,i%2?-9:[7,2,10,4][(i/2)%4]));
+  if(tip){let m=1e9,k=0;b.forEach((q,i)=>{const v=Math.hypot(q[0]-tip[0],q[1]-tip[1]);if(i%2===0&&v<m){m=v;k=i}});b[k]=tip}d='M'+b.map(j).join('L')+'Z'}
+ else if(kind==='joy'){const n=Math.round((w+h)/19),b=outline(w-10,h-10,n,.75).map(q=>at(q));
+  d='M'+j(b[0])+b.map((_,i)=>{const a=b[i],c=b[(i+1)%n],m=[(a[0]+c[0])/2,(a[1]+c[1])/2],L=Math.hypot(m[0]-cx,m[1]-cy),nx=(c[1]-a[1]),ny=-(c[0]-a[0]);return`Q${j([m[0]+nx*.5,m[1]+ny*.5])} ${j(c)}`}).join('')+'Z'}
+ else d='M'+outline(w,h,90,.62).map(q=>j(at(q))).join('L')+'Z';
+ let t='';if(tip&&kind!=='angry'){const k=o.root||.45,bx=cx+(tip[0]-cx)*k,by=cy+(tip[1]-cy)*k,D=Math.hypot(tip[0]-cx,tip[1]-cy),nx=-(tip[1]-cy)/D*10,ny=(tip[0]-cx)/D*10,b=o.bend??8;
+  const mx=(bx+tip[0])/2,my=(by+tip[1])/2+b;t=`M${j([bx+nx,by+ny])}Q${j([mx+nx*.5,my+ny*.5])} ${j(tip)}Q${j([mx-nx*.5,my-ny*.5])} ${j([bx-nx,by-ny])}Z`}
+ const f=o.fill||PAPER,q=(p,a)=>p?`<path d="${p}" stroke-linejoin="round" ${a}/>`:'';
+ if(kind==='whisper')return (o.halo?q(d,`fill="${PAPER}" stroke="${PAPER}" stroke-width="9"`):'')+q(d,`fill="${f}"`)+q(d,`fill="none" stroke="${INK}" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round"`);
+ const g=(dx,dy)=>`<g transform="translate(${dx} ${dy})" fill="${INK}" stroke="${INK}" stroke-width="4">${q(d,'')+q(t,'')}</g>`;
+ return (o.halo?`<g fill="${PAPER}" stroke="${PAPER}" stroke-width="10">${q(d,'')+q(t,'')}</g>`:'')+g(2,2.5)+g(1,1.2)+g(0,0)+q(d,`fill="${f}"`)+q(t,`fill="${f}"`)}
+// Hand-lettered sound word
+const sfx=(x,y,t,s,rot,fill=PAPER,edge=INK,w=6)=>`<text transform="translate(${x} ${y}) rotate(${rot}) skewX(-12)" class="h" font-size="${s}" fill="${fill}" stroke="${edge}" stroke-width="${w}" paint-order="stroke" stroke-linejoin="round" letter-spacing="-2">${t}</text>`;
 const button=(x,y,w,h,t,main,c)=>poly([[x+6,y],[x+w,y],[x+w-6,y+h],[x,y+h]],main?c:PAPER,INK,2)+text(x+w/2,y+h/2+5,t,{a:'middle',b:1});
 const check=(x,y,on)=>poly([[x,y],[x+16,y],[x+16,y+16],[x,y+16]],PAPER,INK,2)+(on?`<path d="M${x+3} ${y+8}l4 5 10-14" fill="none" stroke="${INK}" stroke-width="3"/>`:'');
 const cross=(x,y,c=GREY)=>`<path d="M${x-4} ${y-4}l8 8m0-8l-8 8" stroke="${c}" stroke-width="2"/>`;
@@ -47,19 +63,21 @@ const page=(w,h)=>poly([[0,0],[w,0],[w,h],[0,h]],PAPER);
 const set=(id,s)=>document.getElementById(id).innerHTML=s;
 const me='nuri',C=SPOT[me];
 
-/* 1. Character window */
-set('char',
- img(me,'neutral',5,112,1)
- +balloon(36,8,300,74,[222,107],{root:.3})
- +text(186,41,'선배, 3시에 회의 있는 거',{a:'middle',b:1,s:15})+text(186,62,'잊지 않았죠?',{a:'middle',b:1,s:15})
- +poly([[322,138],[411,132],[411,186],[322,186]],INK,PAPER,2)
- +text(331,153,'집중',{c:C,s:12,b:1})+text(330,171,'24:10',{c:PAPER,s:19,h:1})
- +`<rect x="331" y="176" width="68" height="5" fill="${GREY}"/><rect x="331" y="176" width="40" height="5" fill="${C}"/>`
- +poly([[4,426],[411,418],[411,510],[4,510]],PAPER,INK,3)
- +text(18,449,'일정에 추가할까요?',{s:12,c:GREY,b:1})
- +text(18,473,'내일 오후 3시',{s:19,h:1})+text(18,496,'치과 예약',{s:15,b:1})
- +button(232,470,78,30,'취소',0,C)+button(318,470,80,30,'추가',1,C)
- +poly([[4,518],[411,518],[411,556],[4,556]],PAPER,INK,2)+text(18,542,'누리에게 말하기',{c:GREY}));
+/* 1. Character window: paper cut-out edge around everything, so it reads on any wallpaper */
+function charWin(el,id,mood,o){const C=SPOT[id],halo=(a)=>poly(a,PAPER,PAPER,7);
+ const tm=[[326,138],[409,132],[409,186],[326,186]],card=[[6,428],[409,419],[409,510],[6,510]],inp=[[6,519],[409,519],[409,555],[6,555]];
+ set(el,`<g filter="url(#cut)">${img(id,mood,5,112,1)}</g>`+(o.sfx||'')
+ +balloon(o.bx||36,o.kind==='angry'?14:8,o.bw||300,o.kind==='angry'?68:74,o.tip||[222,109],{root:.3,kind:o.kind,halo:1,bend:0})
+ +o.say.map((t,i)=>text((o.bx||36)+(o.bw||300)/2,(o.say.length>1?41:51)+i*21,t,{a:'middle',b:1,s:15})).join('')
+ +halo(tm)+poly(tm,INK)+text(335,153,o.timer[0],{c:C,s:12,b:1})+text(334,171,o.timer[1],{c:PAPER,s:19,h:1})
+ +`<rect x="335" y="176" width="64" height="5" fill="${GREY}"/><rect x="335" y="176" width="${64*o.timer[2]}" height="5" fill="${C}"/>`
+ +halo(card)+poly(card,PAPER,INK,3)+text(20,450,o.card[0],{s:12,c:GREY,b:1})+text(20,474,o.card[1],{s:19,h:1})+text(20,497,o.card[2],{s:15,b:1})
+ +button(230,470,78,30,'취소',0,C)+button(316,470,80,30,o.card[3],1,C)
+ +halo(inp)+poly(inp,PAPER,INK,2)+text(20,542,o.input,{c:GREY}))}
+charWin('char','nuri','neutral',{say:['선배, 3시에 회의 있는 거','잊지 않았죠?'],timer:['집중','24:10',.6],card:['일정에 추가할까요?','내일 오후 3시','치과 예약','추가'],input:'누리에게 말하기'});
+charWin('akane','akane','angry',{kind:'angry',tip:[246,112],say:['세금계산서 이틀 지났잖아!','또 미루기만 해 봐!'],timer:['휴식','03:20',.35],card:['할 일을 끝낼까요?','2일 지남','세금계산서 발행 확인','완료'],input:'아카네에게 말하기'});
+charWin('sakura','sakura','happy',{kind:'joy',tip:[215,122],say:['무선 이어폰이 41,900원이에요!'],timer:['집중','12:45',.5],card:['가격 알림을 지울까요?','목표가 도착','무선 이어폰','지우기'],input:'사쿠라에게 말하기'});
+charWin('yuki','yuki','shy',{kind:'whisper',say:['자기, 밤이 늦었어요…','이제 쉬어요.'],timer:['집중','01:05',.95],card:['일정에 추가할까요?','내일 오전 8시','아침 산책','추가'],input:'유키에게 말하기'});
 
 /* 2. To-do window: panel height follows the number of items, only the gutters slant */
 {const W=440,a=[[10,10],[430,10],[430,120],[10,138]];
@@ -72,38 +90,38 @@ set('char',
  +text(24,50,'할 일',{s:32,h:1})+text(98,50,'5개 남음',{s:13,c:GREY,b:1})
  +poly([[24,72],[186,72],[186,104],[24,104]],PAPER,INK,2)+text(34,93,'할 일과 마감',{c:GREY})
  +button(192,72,62,32,'추가',1,C)
- +clip(over,poly(over,INK)+focus(215,181,185,36,PAPER,150))+poly(over,'none',INK,3)
- +check(28,172,0)+text(56,177,'2일 지남',{c:C,s:14,b:1})+text(56,203,'세금계산서 발행 확인',{c:PAPER,s:22,h:1})+cross(408,184,PAPER)
+ +clip(over,poly(over,INK)+focus(215,181,185,36,PAPER,150))+poly(over,'none',INK,3)+sfx(312,206,'두둥',40,-9,C,INK,8)
+ +check(28,172,0)+text(56,177,'2일 지남',{c:C,s:14,b:1})+text(56,203,'세금계산서 발행 확인',{c:PAPER,s:20,h:1})+cross(408,184,PAPER)
  +poly(today,PAPER,INK,3)+text(24,262,'오늘',{s:22,h:1})
  +row(294,'회의 자료 마지막 점검','오후 2시')+row(326,'회의 참석','오후 3시')+row(358,'장보기','')
  +poly(later,PAPER,INK,2)+text(24,416,'다음',{s:22,h:1})+check(24,436,0)+text(50,449,'주간 보고 정리',{s:15,b:1})+text(50,469,'금요일까지',{s:13,c:GREY})+cross(232,444)
- +poly(done,PAPER,INK,2)+text(284,418,'끝낸 일',{s:22,h:1})+check(282,436,1)+text(308,449,'치과에 전화',{c:GREY,x:1})+check(282,470,1)+text(308,483,'택배 보내기',{c:GREY,x:1}))}
+ +poly(done,PAPER,INK,2)+text(284,418,'끝낸 일',{s:22,h:1})+check(282,436,1)+text(308,449,'치과에 전화',{c:GREY,x:1})+check(282,470,1)+text(308,483,'택배 보내기',{c:GREY,x:1})+sfx(376,424,'끝!',28,-10,C,INK,5))}
 
 /* 3. Conversation log: the header is an eye cut-in, faces sit in slanted panels */
 {const head=[[10,10],[450,10],[450,78],[10,98]];
  const f=(y,m)=>{const p=[[12,y+3],[72,y],[68,y+58],[12,y+58]];return clip(p,poly(p,C)+face(me,m,41,y+30,.36))+poly(p,'none',INK,2)};
- const mine=(y,l)=>{const w=Math.max(...l.map(t=>t.length))*11.4+28,h=l.length*20+18,x=448-w;return poly([[x,y],[448,y],[448,y+h],[x,y+h]],C,INK,2)+l.map((t,i)=>text(x+14,y+23+i*20,t)).join('')};
+ const mine=(y,l)=>{const w=Math.max(...l.map(t=>t.length))*11.4+28,h=l.length*20+18,x=448-w;return poly([[x+5,y+5],[452,y+5],[452,y+h+5],[x+5,y+h+5]],C)+poly([[x,y],[447,y],[447,y+h],[x,y+h]],PAPER,INK,2)+l.map((t,i)=>text(x+14,y+23+i*20,t)).join('')};
  set('log',page(460,620)
  +clip(head,poly(head,C)+tone(10,10,440,90,PAPER)+face(me,'neutral',312,58,1.3))+poly(head,'none',INK,3)
  +poly([[18,18],[124,18],[118,62],[18,62]],INK)+text(28,51,'누리',{c:PAPER,s:32,h:1})
  +text(230,122,'12월 30일 수요일',{a:'middle',s:13,c:GREY,b:1})
- +f(136,'neutral')+balloon(94,142,268,46,[74,176],{root:.62})+text(228,170,'선배, 3시에 회의 있는 거 잊지 않았죠?',{a:'middle'})
+ +f(136,'neutral')+balloon(94,142,268,46,[74,176],{root:.5})+text(228,170,'선배, 3시에 회의 있는 거 잊지 않았죠?',{a:'middle'})
  +mine(212,['고마워, 곧 준비할게.','내일 3시 치과 예약도 적어 줘.'])
- +f(286,'happy')+balloon(94,290,238,50,[74,328],{root:.62,kind:'joy'})+text(213,320,'적어 뒀어요! 치과, 내일 3시!',{a:'middle'})
+ +f(286,'happy')+balloon(94,290,238,50,[74,328],{root:.5,kind:'joy'})+text(213,320,'적어 뒀어요! 치과, 내일 3시!',{a:'middle'})
  +mine(362,['오늘은 좀 늦게 잘 것 같아.'])
- +f(418,'angry')+balloon(98,416,262,66,[74,458],{root:.62,kind:'angry'})+text(229,454,'어제도 늦게 잤잖아요, 선배!',{a:'middle',b:1})
+ +f(418,'angry')+balloon(98,416,262,66,[74,458],{root:.5,kind:'angry'})+text(229,454,'어제도 늦게 잤잖아요, 선배!',{a:'middle',b:1})
  +mine(504,['알았어, 12시엔 잘게.'])
  +poly([[10,570],[450,564],[450,610],[10,610]],PAPER,INK,2)+text(26,596,'대화에서 찾기',{c:GREY}))}
 
 /* 4. Assistant picker: chosen panel is wider, coloured, and the head breaks the frame */
 {const NAME={nuri:['누리','다정한 후배'],sera:['세라','어른스러운 누나'],yuki:['유키','나긋나긋한 힐링계'],akane:['아카네','츤데레'],shizuku:['시즈쿠','쿠데레'],hinata:['히나타','백갸루 소꿉친구'],sakura:['사쿠라','상냥한 메이드'],reika:['레이카','오죠사마']};
- let s=page(880,640)+text(272,50,'오늘은 누구랑 할까요?',{s:32,h:1});
+ let s=page(880,640)+balloon(276,12,300,48,[232,52],{root:.5,bend:4})+text(426,42,'선배, 오늘도 저랑 할 거죠?',{a:'middle',b:1,s:16})+text(868,42,'컷을 누르면 비서가 바뀌어요',{a:'end',s:13,c:GREY});
  const rows=[[['nuri',322],['akane',176],['shizuku',176],['sera',176]],[['hinata',214],['yuki',214],['sakura',214],['reika',214]]];
  rows.forEach((r,j)=>{const y1=j?338:78,y2=j?590:330;let x=12;r.forEach(([id,w],i)=>{const on=id===me,l=i?16:0,e=i<3?16:0,sg=j?-1:1;
   const x1=x,x2=i<3?x+w-6:868;x+=w+2;
   const p=[[x1+(i?8*sg:0),y1],[x2+(i<3?8*sg:0),y1],[x2-(i<3?8*sg:0),y2],[x1-(i?8*sg:0),y2]];
   const k=on?1.02:.96,cx=(x1+x2)/2+(on?28:0),cy=y2-114*k;
-  s+=clip(p,poly(p,on?C:PAPER)+(on?focus(cx,cy,130,120,PAPER,70):tone(x1-20,y1,w+50,y2-y1,SPOT[id],true))+face(id,on?'happy':'neutral',cx,cy,k))+poly(p,'none',INK,on?4:2);
+  s+=clip(p,poly(p,on?C:PAPER)+(on?focus(cx,cy,130,120,PAPER,70):tone(x1-20,y1,w+50,y2-y1,'#a9a6ab',true))+(on?face(id,'happy',cx,cy,k):`<g filter="url(#mono)">${face(id,'neutral',cx,cy,k)}</g>`))+poly(p,'none',INK,on?4:2);
   if(on)s+=clip([[x1,0],[x2,0],[x2,y1+6],[x1,y1+6]],face(id,'happy',cx,cy,k));
   const nx=p[3][0]+8,nw=Math.max(NAME[id][0].length*(on?31:22),NAME[id][1].length*12.4)+20;
   s+=poly([[nx,y2-(on?66:52)],[nx+nw,y2-(on?66:52)],[nx+nw-5,y2-8],[nx,y2-8]],INK)+text(nx+9,y2-(on?36:29),NAME[id][0],{c:PAPER,s:on?30:21,h:1})+text(nx+9,y2-15,NAME[id][1],{c:SPOT[id],s:12,b:1})})});
@@ -114,7 +132,41 @@ set('char',
 {let s=page(480,640)+text(20,46,'표정마다 다른 말풍선',{s:28,h:1});
  [['neutral','normal','오늘 일정은 두 개예요.'],['happy','joy','다 끝냈어요? 대단해요!'],['angry','angry','또 미뤘죠, 선배!'],['shy','whisper','조금만 더 같이 있어요…']].forEach(([m,k,t],i)=>{const y=72+i*140,p=[[14,y+(i%2?6:0)],[176,y+(i%2?0:6)],[170,y+124],[14,y+124]];
   s+=clip(p,poly(p,m==='angry'?INK:PAPER)+(m==='angry'?focus(94,y+70,62,55,PAPER,60):m==='shy'?tone(14,y,170,126,RULE,true):m==='happy'?tone(14,y,170,126,C):'')+face(me,m,96,y+74,.6))+poly(p,'none',INK,3)
-  +balloon(206,y+26,250,k==='angry'?84:64,[184,y+88],{kind:k,root:.62})+text(331,y+(k==='angry'?70:63),t,{a:'middle',b:k!=='whisper',s:k==='whisper'?13:k==='angry'?17:15,c:k==='whisper'?GREY:INK})});
+  +balloon(206,y+26,250,k==='angry'?84:64,[184,y+88],{kind:k,root:.5})+text(331,y+(k==='angry'?70:63),t,{a:'middle',b:k!=='whisper',s:k==='whisper'?13:k==='angry'?17:15,c:k==='whisper'?GREY:INK})});
  set('moods',s)}
+/* 6. Schedule: one panel per day, the date is the big lettering */
+{const day=(y1,y2,sl,n,w,rows,on)=>{const p=[[10,y1],[420,y1+sl[0]],[420,y2+sl[1]],[10,y2]];let o=poly(p,PAPER,INK,on?3:2)+clip(p,poly([[10,y1-20],[84,y1-20],[74,y2+20],[10,y2+20]],on?INK:PAPER)+(on?'':poly([[83,y1-20],[85,y1-20],[75,y2+20],[73,y2+20]],INK)))+poly(p,'none',INK,on?3:2)
+  +text(42,y1+48,n,{a:'middle',s:38,h:1,c:on?PAPER:INK})+text(42,y1+68,w,{a:'middle',s:13,b:1,c:on?C:GREY});
+  rows.forEach((r,i)=>{const y=y1+36+i*46;o+=text(98,y,r[0],{s:13,c:GREY,b:1})+text(98,y+20,r[1],{s:16,b:1})+(r[2]?poly([[312,y-6],[384,y-6],[380,y+16],[308,y+16]],r[3]?C:PAPER,INK,r[3]?2:1)+text(346,y+10,r[2],{a:'middle',s:12,b:1}):'')+cross(402,y+5)});return o};
+ const a=[[10,10],[420,10],[420,112],[10,126]];
+ set('plan',page(430,600)+clip(a,tone(200,10,230,120,C,true)+face(me,'thinking',340,74,.72))+poly(a,'none',INK,3)
+ +text(24,50,'일정',{s:32,h:1})+text(98,50,'4개 남음',{s:13,c:GREY,b:1})+poly([[24,70],[180,70],[180,102],[24,102]],PAPER,INK,2)+text(34,91,'내일 3시 치과',{c:GREY})+button(186,70,62,32,'추가',1,C)
+ +day(134,264,[-14,8],'30','오늘',[['오후 3시','회의','3시간 뒤',1],['오후 7시 30분','저녁 약속','']],1)
+ +day(272,370,[8,-6],'31','목요일',[['오후 3시','치과 예약','내일',0]],0)
+ +day(378,484,[-6,6],'2','금요일',[['오전 10시','주간 보고','캘린더',0]],0)
+ +poly([[10,492],[420,498],[420,590],[10,590]],PAPER,RULE,2)+text(215,550,'그 뒤로 2주 동안은 비어 있어요',{a:'middle',c:GREY}))}
+
+/* 7. Price watch: a hit is the only coloured panel */
+{const line=(x,y,v,c)=>`<polyline points="${v.map((q,i)=>`${x+i*13},${y+q}`).join(' ')}" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round"/>`+`<circle cx="${x+(v.length-1)*13}" cy="${y+v.at(-1)}" r="5" fill="${c}"/>`;
+ const a=[[10,10],[450,10],[450,112],[10,128]],hit=[[10,136],[450,120],[450,290],[10,304]],b=[[10,312],[450,298],[450,442],[10,450]],d=[[10,458],[450,450],[450,590],[10,590]];
+ const it=(y,n,p,m,g,v)=>text(26,y,n,{s:15,b:1})+text(26,y+38,p,{s:30,h:1})+text(26,y+62,m,{s:13,c:GREY})+text(26,y+82,g,{s:13,c:GREY})+line(300,y+16,v,INK)+cross(430,y-5);
+ set('price',page(460,600)+clip(a,tone(220,10,240,120,C,true)+face(me,'neutral',366,74,.72))+poly(a,'none',INK,3)
+ +text(24,50,'최저가',{s:32,h:1})+text(128,50,'3개 보는 중',{s:13,c:GREY,b:1})+poly([[24,70],[200,70],[200,102],[24,102]],PAPER,INK,2)+text(34,91,'상품 이름이나 링크',{c:GREY})+button(206,70,62,32,'추가',1,C)
+ +clip(hit,poly(hit,C)+focus(170,214,190,72,PAPER,110))+poly(hit,'none',INK,4)
+ +text(26,176,'무선 이어폰',{s:16,b:1})+text(24,226,'41,900원',{s:46,h:1})+text(26,252,'목표 45,000원보다 3,100원 싸요',{b:1})+button(26,263,84,26,'열기',0,C)
+ +line(286,190,[0,4,2,14,18,16,40],INK)+sfx(330,282,'득템!',44,-8,PAPER,INK,8)+cross(430,146,INK)
+ +poly(b,PAPER,INK,2)+it(342,'27인치 모니터','238,000원','오늘 오전 11시에 확인','목표까지 18,000원',[8,20,14,14,26,18,18])
+ +poly(d,PAPER,INK,2)+it(488,'커피 원두 1kg','19,800원','오늘 오전 11시에 확인','목표까지 1,800원',[22,22,10,16,4,12,8]))}
+
+/* 8. Settings stay quiet: thin rules, no slants except the save button */
+{const ln=y=>`<path d="M20 ${y}H420" stroke="${RULE}" stroke-width="1"/>`,hd=(y,t)=>`<path d="M20 ${y-26}H420" stroke="${INK}" stroke-width="2"/>`+text(20,y,t,{s:18,h:1}),fld=(x,y,w,t)=>poly([[x,y],[x+w,y],[x+w,y+28],[x,y+28]],PAPER,INK,1)+text(x+10,y+19,t),op=(y,t,on)=>check(20,y-13,on)+text(48,y,t);
+ const top=[[0,0],[440,0],[440,64],[0,76]];
+ set('settings',page(440,600)+poly(top,INK)+clip(top,face(me,'happy',372,42,.46))+text(20,46,'생활 알림',{s:28,h:1,c:PAPER})
+ +text(20,102,'비서가 먼저 말을 거는 때를 정해요.',{c:GREY})
+ +hd(146,'하루 루틴')+text(20,180,'아침 브리핑')+fld(120,161,80,'08:30')+text(20,214,'하루 정리')+fld(120,195,80,'22:00')+text(226,180,'날씨 도시')+fld(306,161,114,'서울')+text(226,214,'내 생일')+fld(306,195,114,'3월 14일')
+ +hd(264,'먼저 말 걸기')+text(20,298,'혼잣말 빈도')+['보통','조금','끄기'].map((t,i)=>poly([[120+i*62,279],[182+i*62,279],[182+i*62,307],[120+i*62,307]],i?PAPER:C,INK,i?1:2)+text(151+i*62,298,t,{a:'middle',b:!i})).join('')
+ +op(334,'돌아왔을 때 인사',1)+op(364,'생일·기념일·명절 축하',1)+op(394,'정각마다 시간 알려 주기',0)
+ +hd(444,'게임')+op(476,'게임을 알아보고 말 걸기',1)+op(506,'전체 화면일 때는 조용히 있기',1)
+ +`<path d="M0 536H440" stroke="${INK}" stroke-width="2"/>`+button(236,552,86,32,'취소',0,C)+button(332,552,88,32,'저장',1,C))}
 if(location.hash==='#dark')document.body.className='dark';
 </script></body></html>
