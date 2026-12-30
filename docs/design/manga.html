@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>안 3 만화 원고지 시안</title>
+<!-- Fonts (Black Han Sans, Pretendard, both OFL) are not in the repository; put subsets in fonts/ or see manga.png. -->
+<style>
+@font-face{font-family:Han;src:url(fonts/han.woff2)}
+@font-face{font-family:Pre;font-weight:600;src:url(fonts/pre600.woff2)}
+@font-face{font-family:Pre;font-weight:700;src:url(fonts/pre700.woff2)}
+body{margin:0;padding:32px;background:#c9ced3;display:flex;flex-wrap:wrap;gap:36px;align-items:flex-start;width:1420px}
+body.dark{background:#23282e}
+svg{display:block;font-family:Pre,'Malgun Gothic',sans-serif;font-weight:600;font-size:14px}
+.h{font-family:Han,sans-serif;font-weight:400}
+</style></head><body>
+<svg id="char" width="415" height="560"></svg>
+<svg id="todo" width="440" height="530"></svg>
+<svg id="log" width="460" height="620"></svg>
+<svg id="pick" width="880" height="640"></svg>
+<svg id="moods" width="480" height="640"></svg>
+<script>
+// Mock-up only. Shapes are plain polygons, so they can be redrawn on a Tk canvas or with Pillow.
+const INK='#1d1a1e',PAPER='#f4f4f3',GREY='#6b676d',RULE='#c9c7ca';
+const SPOT={nuri:'#8edcc6',sera:'#e8a0ab',yuki:'#a8cbf2',akane:'#f99a72',shizuku:'#a3b4da',hinata:'#f3dc84',sakura:'#f8aecb',reika:'#c5abf0'};
+let uid=0,seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const P=a=>a.map(p=>p.map(v=>v.toFixed(1)).join()).join(' ');
+const poly=(a,f,s='none',w=0)=>`<polygon points="${P(a)}" fill="${f}" stroke="${s}" stroke-width="${w}" stroke-linejoin="miter"/>`;
+const text=(x,y,t,o={})=>`<text x="${x}" y="${y}" font-size="${o.s||14}" fill="${o.c||INK}" text-anchor="${o.a||'start'}" class="${o.h?'h':''}" font-weight="${o.b?700:600}" ${o.x?'text-decoration="line-through"':''}>${t}</text>`;
+const clip=(a,body)=>{const i='c'+uid++;return `<clipPath id="${i}"><polygon points="${P(a)}"/></clipPath><g clip-path="url(#${i})">${body}</g>`};
+const img=(id,mood,x,y,k)=>`<image href="../../assets/characters/${id}/${mood}.png" x="${x}" y="${y}" width="${405*k}" height="${344*k}"/>`;
+// Face placed so the point between the eyes (205,188 in every frame) lands on cx,cy.
+const face=(id,mood,cx,cy,k)=>img(id,mood,cx-205*k,cy-188*k,k);
+// Halftone that fades along the y axis.
+function tone(x,y,w,h,c,up=false,step=7){let s='';for(let r=0;r*step<h;r++){const t=r*step/h,q=(up?t:1-t)*step*.62;if(q<.5)continue;for(let i=0;i*step<w+step;i++)s+=`<circle cx="${x+i*step+(r%2)*step/2}" cy="${y+r*step}" r="${q.toFixed(2)}" fill="${c}"/>`}return s}
+function focus(cx,cy,rx,ry,c,n=90,R=520){let s='';for(let i=0;i<n;i++){const a=i/n*6.283+rnd()*.05,w=.006+rnd()*.016,k=1+rnd()*.35;s+=poly([[cx+Math.cos(a)*rx*k,cy+Math.sin(a)*ry*k],[cx+Math.cos(a-w)*R,cy+Math.sin(a-w)*R],[cx+Math.cos(a+w)*R,cy+Math.sin(a+w)*R]],c)}return s}
+// Speech balloon: body and tail share one outline; the ink is heavier at the lower right, like a pen line.
+function balloon(x,y,w,h,tip,o={}){const cx=x+w/2,cy=y+h/2,pts=[],kind=o.kind||'normal',n=kind==='angry'?28:kind==='joy'?120:72;
+ for(let i=0;i<n;i++){const a=i/n*6.283,c=Math.cos(a),s=Math.sin(a),e=2/(kind==='angry'?2:kind==='joy'?2.3:3.1);let k=1;
+  if(kind==='angry')k=i%2?0.84:1.04+(i%3)*.05;else if(kind==='joy')k=.93+.1*Math.abs(Math.sin(a*7));
+  pts.push([cx+Math.sign(c)*Math.abs(c)**e*w/2*k,cy+Math.sign(s)*Math.abs(s)**e*h/2*k])}
+ let t='';if(tip&&kind==='angry'){let b=0,m=1e9;pts.forEach((q,i)=>{const d=Math.hypot(q[0]-tip[0],q[1]-tip[1]);if(i%2===0&&d<m){m=d;b=i}});pts[b]=tip}else if(tip){const dx=tip[0]-cx,dy=tip[1]-cy,L=Math.hypot(dx,dy),nx=-dy/L*9,ny=dx/L*9;
+  const bx=cx+dx*(o.root||.45),by=cy+dy*(o.root||.45);t=[[bx+nx,by+ny],tip,[bx-nx,by-ny]]}
+ const f=o.fill||PAPER,g=(dx,dy,fill,sw)=>`<g transform="translate(${dx} ${dy})">${poly(pts,fill,INK,sw)}${t?poly(t,fill,INK,sw):''}</g>`;
+ if(kind==='whisper')return `<polygon points="${P(pts)}" fill="${f}"/>${t?poly(t,f,INK,1.5):''}<polygon points="${P(pts)}" fill="${f}" stroke="${INK}" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/>`;
+ return g(1.5,2,INK,4)+g(0,0,INK,4)+poly(pts,f)+(t?poly(t,f):'')}
+const button=(x,y,w,h,t,main,c)=>poly([[x+6,y],[x+w,y],[x+w-6,y+h],[x,y+h]],main?c:PAPER,INK,2)+text(x+w/2,y+h/2+5,t,{a:'middle',b:1});
+const check=(x,y,on)=>poly([[x,y],[x+16,y],[x+16,y+16],[x,y+16]],PAPER,INK,2)+(on?`<path d="M${x+3} ${y+8}l4 5 10-14" fill="none" stroke="${INK}" stroke-width="3"/>`:'');
+const cross=(x,y,c=GREY)=>`<path d="M${x-4} ${y-4}l8 8m0-8l-8 8" stroke="${c}" stroke-width="2"/>`;
+const page=(w,h)=>poly([[0,0],[w,0],[w,h],[0,h]],PAPER);
+const set=(id,s)=>document.getElementById(id).innerHTML=s;
+const me='nuri',C=SPOT[me];
+
+/* 1. Character window */
+set('char',
+ img(me,'neutral',5,112,1)
+ +balloon(36,8,300,74,[222,107],{root:.3})
+ +text(186,41,'선배, 3시에 회의 있는 거',{a:'middle',b:1,s:15})+text(186,62,'잊지 않았죠?',{a:'middle',b:1,s:15})
+ +poly([[322,138],[411,132],[411,186],[322,186]],INK,PAPER,2)
+ +text(331,153,'집중',{c:C,s:12,b:1})+text(330,171,'24:10',{c:PAPER,s:19,h:1})
+ +`<rect x="331" y="176" width="68" height="5" fill="${GREY}"/><rect x="331" y="176" width="40" height="5" fill="${C}"/>`
+ +poly([[4,426],[411,418],[411,510],[4,510]],PAPER,INK,3)
+ +text(18,449,'일정에 추가할까요?',{s:12,c:GREY,b:1})
+ +text(18,473,'내일 오후 3시',{s:19,h:1})+text(18,496,'치과 예약',{s:15,b:1})
+ +button(232,470,78,30,'취소',0,C)+button(318,470,80,30,'추가',1,C)
+ +poly([[4,518],[411,518],[411,556],[4,556]],PAPER,INK,2)+text(18,542,'누리에게 말하기',{c:GREY}));
+
+/* 2. To-do window: panel height follows the number of items, only the gutters slant */
+{const W=440,a=[[10,10],[430,10],[430,120],[10,138]];
+ const over=[[10,146],[430,128],[430,232],[10,220]],today=[[10,228],[430,240],[430,384],[10,372]];
+ const later=[[10,380],[262,387],[254,520],[10,520]],done=[[270,387.5],[430,392],[430,520],[262,520]];
+ const row=(y,t,d,x2=430)=>check(24,y-13,0)+text(50,y,t,{s:15,b:1})+(d?text(x2-44,y,d,{a:'end',s:13,c:GREY}):'')+cross(x2-22,y-5);
+ set('todo',page(W,530)
+ +clip(a,poly(a,PAPER)+`<g>${tone(210,10,230,120,C,true)}</g>`)
+ +clip(a,face(me,'surprised',346,74,.72))+poly(a,'none',INK,3)
+ +text(24,50,'할 일',{s:32,h:1})+text(98,50,'5개 남음',{s:13,c:GREY,b:1})
+ +poly([[24,72],[186,72],[186,104],[24,104]],PAPER,INK,2)+text(34,93,'할 일과 마감',{c:GREY})
+ +button(192,72,62,32,'추가',1,C)
+ +clip(over,poly(over,INK)+focus(215,181,185,36,PAPER,150))+poly(over,'none',INK,3)
+ +check(28,172,0)+text(56,177,'2일 지남',{c:C,s:14,b:1})+text(56,203,'세금계산서 발행 확인',{c:PAPER,s:22,h:1})+cross(408,184,PAPER)
+ +poly(today,PAPER,INK,3)+text(24,262,'오늘',{s:22,h:1})
+ +row(294,'회의 자료 마지막 점검','오후 2시')+row(326,'회의 참석','오후 3시')+row(358,'장보기','')
+ +poly(later,PAPER,INK,2)+text(24,416,'다음',{s:22,h:1})+check(24,436,0)+text(50,449,'주간 보고 정리',{s:15,b:1})+text(50,469,'금요일까지',{s:13,c:GREY})+cross(232,444)
+ +poly(done,PAPER,INK,2)+text(284,418,'끝낸 일',{s:22,h:1})+check(282,436,1)+text(308,449,'치과에 전화',{c:GREY,x:1})+check(282,470,1)+text(308,483,'택배 보내기',{c:GREY,x:1}))}
+
+/* 3. Conversation log: the header is an eye cut-in, faces sit in slanted panels */
+{const head=[[10,10],[450,10],[450,78],[10,98]];
+ const f=(y,m)=>{const p=[[12,y+3],[72,y],[68,y+58],[12,y+58]];return clip(p,poly(p,C)+face(me,m,41,y+30,.36))+poly(p,'none',INK,2)};
+ const mine=(y,l)=>{const w=Math.max(...l.map(t=>t.length))*11.4+28,h=l.length*20+18,x=448-w;return poly([[x,y],[448,y],[448,y+h],[x,y+h]],C,INK,2)+l.map((t,i)=>text(x+14,y+23+i*20,t)).join('')};
+ set('log',page(460,620)
+ +clip(head,poly(head,C)+tone(10,10,440,90,PAPER)+face(me,'neutral',312,58,1.3))+poly(head,'none',INK,3)
+ +poly([[18,18],[124,18],[118,62],[18,62]],INK)+text(28,51,'누리',{c:PAPER,s:32,h:1})
+ +text(230,122,'12월 30일 수요일',{a:'middle',s:13,c:GREY,b:1})
+ +f(136,'neutral')+balloon(94,142,268,46,[74,176],{root:.62})+text(228,170,'선배, 3시에 회의 있는 거 잊지 않았죠?',{a:'middle'})
+ +mine(212,['고마워, 곧 준비할게.','내일 3시 치과 예약도 적어 줘.'])
+ +f(286,'happy')+balloon(94,290,238,50,[74,328],{root:.62,kind:'joy'})+text(213,320,'적어 뒀어요! 치과, 내일 3시!',{a:'middle'})
+ +mine(362,['오늘은 좀 늦게 잘 것 같아.'])
+ +f(418,'angry')+balloon(98,416,262,66,[74,458],{root:.62,kind:'angry'})+text(229,454,'어제도 늦게 잤잖아요, 선배!',{a:'middle',b:1})
+ +mine(504,['알았어, 12시엔 잘게.'])
+ +poly([[10,570],[450,564],[450,610],[10,610]],PAPER,INK,2)+text(26,596,'대화에서 찾기',{c:GREY}))}
+
+/* 4. Assistant picker: chosen panel is wider, coloured, and the head breaks the frame */
+{const NAME={nuri:['누리','다정한 후배'],sera:['세라','어른스러운 누나'],yuki:['유키','나긋나긋한 힐링계'],akane:['아카네','츤데레'],shizuku:['시즈쿠','쿠데레'],hinata:['히나타','백갸루 소꿉친구'],sakura:['사쿠라','상냥한 메이드'],reika:['레이카','오죠사마']};
+ let s=page(880,640)+text(272,50,'오늘은 누구랑 할까요?',{s:32,h:1});
+ const rows=[[['nuri',322],['akane',176],['shizuku',176],['sera',176]],[['hinata',214],['yuki',214],['sakura',214],['reika',214]]];
+ rows.forEach((r,j)=>{const y1=j?338:78,y2=j?590:330;let x=12;r.forEach(([id,w],i)=>{const on=id===me,l=i?16:0,e=i<3?16:0,sg=j?-1:1;
+  const x1=x,x2=i<3?x+w-6:868;x+=w+2;
+  const p=[[x1+(i?8*sg:0),y1],[x2+(i<3?8*sg:0),y1],[x2-(i<3?8*sg:0),y2],[x1-(i?8*sg:0),y2]];
+  const k=on?1.02:.96,cx=(x1+x2)/2+(on?28:0),cy=y2-114*k;
+  s+=clip(p,poly(p,on?C:PAPER)+(on?focus(cx,cy,130,120,PAPER,70):tone(x1-20,y1,w+50,y2-y1,SPOT[id],true))+face(id,on?'happy':'neutral',cx,cy,k))+poly(p,'none',INK,on?4:2);
+  if(on)s+=clip([[x1,0],[x2,0],[x2,y1+6],[x1,y1+6]],face(id,'happy',cx,cy,k));
+  const nx=p[3][0]+8,nw=Math.max(NAME[id][0].length*(on?31:22),NAME[id][1].length*12.4)+20;
+  s+=poly([[nx,y2-(on?66:52)],[nx+nw,y2-(on?66:52)],[nx+nw-5,y2-8],[nx,y2-8]],INK)+text(nx+9,y2-(on?36:29),NAME[id][0],{c:PAPER,s:on?30:21,h:1})+text(nx+9,y2-15,NAME[id][1],{c:SPOT[id],s:12,b:1})})});
+ s+=check(20,606,0)+text(46,619,'다음부터 바로 시작')+button(738,600,130,30,'누리와 시작',1,C);
+ set('pick',s)}
+
+/* 5. Balloon shape follows the expression tag the app already has */
+{let s=page(480,640)+text(20,46,'표정마다 다른 말풍선',{s:28,h:1});
+ [['neutral','normal','오늘 일정은 두 개예요.'],['happy','joy','다 끝냈어요? 대단해요!'],['angry','angry','또 미뤘죠, 선배!'],['shy','whisper','조금만 더 같이 있어요…']].forEach(([m,k,t],i)=>{const y=72+i*140,p=[[14,y+(i%2?6:0)],[176,y+(i%2?0:6)],[170,y+124],[14,y+124]];
+  s+=clip(p,poly(p,m==='angry'?INK:PAPER)+(m==='angry'?focus(94,y+70,62,55,PAPER,60):m==='shy'?tone(14,y,170,126,RULE,true):m==='happy'?tone(14,y,170,126,C):'')+face(me,m,96,y+74,.6))+poly(p,'none',INK,3)
+  +balloon(206,y+26,250,k==='angry'?84:64,[184,y+88],{kind:k,root:.62})+text(331,y+(k==='angry'?70:63),t,{a:'middle',b:k!=='whisper',s:k==='whisper'?13:k==='angry'?17:15,c:k==='whisper'?GREY:INK})});
+ set('moods',s)}
+if(location.hash==='#dark')document.body.className='dark';
+</script></body></html>
