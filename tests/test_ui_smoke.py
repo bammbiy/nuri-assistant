@@ -37,7 +37,7 @@ def _display_available() -> bool:
 
 
 # Menu entries that open a window (or change the view) without asking a question.
-# Left out on purpose: "내 이름 설정" and "이 캐릭터의 기억 지우기" (modal dialogs), "종료".
+# Left out on purpose: "내 이름 설정", "이 캐릭터의 기억 지우기" and "처음 상태로 되돌리기…" (modal dialogs), "종료".
 MENU_WINDOWS = [
     "AI 설정…", "준비 확인…", "일정 보기", "캘린더 연결…", "할 일", "집중 타이머…", "최저가 알림", "가격 알림 설정…", "음성 설정…",
     "생활 알림 설정…", "대화 기록 보기", "기억 수첩", "게임 기록", "개인정보 안내", "파일 정리 도구", "파일 정리 설정…",
@@ -316,6 +316,31 @@ class UiSmokeTest(unittest.TestCase):
         self.assertEqual([window.title() for window in self._toplevels()], ["준비 확인"])
         self.assertEqual(self.errors, [])
 
+    def test_starting_over_asks_first_and_keeps_the_conversation(self) -> None:
+        from types import SimpleNamespace
+        from unittest import mock
+
+        from src.nuri_assistant.ui.character import menu_mixin
+
+        app = self.app
+        self._fill()
+        window = self._open_and_draw("할 일")
+        app.pending_actions = [SimpleNamespace(kind="add", heading="일정 추가", when="내일", title="치과")]
+        app._show_next_card()
+        with mock.patch.object(menu_mixin.messagebox, "askyesno", return_value=False):
+            self._invoke("처음 상태로 되돌리기…")
+        self.assertEqual(len(app.todos.open()), 3)
+        self.assertTrue(app.card.visible)
+        with mock.patch.object(menu_mixin.messagebox, "askyesno", return_value=True):
+            self._invoke("처음 상태로 되돌리기…")
+        self.assertEqual((app.todos.open(), app.watches.all()), ([], []))
+        self.assertFalse(app.card.visible)
+        self.assertFalse(window.canvas.find_withtag("check_1"))
+        said = [line["content"] for line in app.store.recent(app.persona.id, 20)]
+        self.assertIn("안녕", said)
+        self.assertIn("그대로 기억", said[-1])
+        self.assertEqual(self.errors, [])
+
     def test_file_assistant_starts_without_a_command(self) -> None:
         self.assertEqual(self._open_and_draw("파일/구매 비서").command_var.get(), "")
 
@@ -350,7 +375,7 @@ class UiSmokeTest(unittest.TestCase):
 
     def test_menu_list_is_complete(self) -> None:
         # A new menu entry must be added to one of the lists above (or to the skipped ones).
-        skipped = {"내 이름 설정", "이 캐릭터의 기억 지우기", "종료", "윈도우 시작할 때 켜기"}
+        skipped = {"내 이름 설정", "이 캐릭터의 기억 지우기", "처음 상태로 되돌리기…", "종료", "윈도우 시작할 때 켜기"}
         menu = self.app.menu
         labels = {menu.entrycget(i, "label") for i in range(menu.index("end") + 1) if menu.type(i) != "separator"}
         self.assertEqual(labels - set(MENU_WINDOWS) - set(MENU_ACTIONS) - skipped, set())

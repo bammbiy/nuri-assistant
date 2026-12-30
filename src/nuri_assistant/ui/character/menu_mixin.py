@@ -75,6 +75,7 @@ class MenuMixin:
         command(label="개인정보 안내", command=lambda: PrivacyWindow(self))
         command(label="오늘의 운세", command=self.tell_fortune)
         command(label="이 캐릭터의 기억 지우기", command=self.clear_memory)
+        command(label="처음 상태로 되돌리기…", command=self.start_over)
         line()
         command(label="파일 정리 도구", command=lambda: NuriAssistantApp(self, history=self.history))
         command(label="파일 정리 설정…", command=lambda: RenameSettingsWindow(self, self.settings, self._update_settings))
@@ -208,6 +209,32 @@ class MenuMixin:
         if messagebox.askyesno("기억 지우기", f"{self.persona.name}와의 대화 기록을 모두 지울까요?", parent=self):
             self.store.clear(self.persona.id)
             self.say("...처음 뵙겠습니다?", "surprised")
+
+    def start_over(self) -> None:
+        """Empty the lists after a question; she still remembers the user."""
+
+        if self.busy:
+            self.say("대답을 마친 뒤에 다시 눌러 주세요.", "neutral")
+            return
+        if not messagebox.askyesno(
+                "처음 상태로 되돌리기",
+                "아래 목록을 모두 비울까요? 비운 것은 되살릴 수 없어요.\n\n"
+                "비우는 것: 일정, 할 일, 최저가 알림, 집중 기록, 게임 기록(직접 추가한 게임 포함)\n"
+                "남기는 것: 대화 기록, 기억 수첩, 친밀도, 내 이름, 설정, 연결한 캘린더의 일정",
+                icon="warning", default="no", parent=self):
+            return
+        self._clear_lists()
+        # Cards still waiting may be about something that is gone now.
+        self.toolbox.take_pending()
+        self.pending_actions = []
+        self._close_rename_preview()
+        self._show_next_card()
+        for window in self.winfo_children():
+            if isinstance(window, tk.Toplevel) and hasattr(window, "refresh"):
+                window.refresh()
+        message = "목록을 모두 비웠어요. 우리가 나눈 이야기는 그대로 기억하고 있어요."
+        self.companion.note(message)  # in the conversation too, or the model would go on about old events
+        self.say(message, "happy")
 
     @staticmethod
     def _autostart_enabled() -> bool:

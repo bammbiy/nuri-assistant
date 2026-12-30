@@ -88,7 +88,7 @@ class MascotApp(CharacterMixin, ConversationMixin, CardMixin, WindowMixin, Routi
         self.focus_timer, self.toolbox, self.history = services.focus_timer, services.toolbox, services.history
         self.focus_log, self.affection, self.memos = services.focus_log, services.affection, services.memos
         self.games, self.game_tracker = services.games, services.game_tracker
-        self._price_sources = services.price_sources
+        self._price_sources, self._clear_lists = services.price_sources, services.clear_lists
         self.voice = VoiceSpeaker(
             client=lambda: VoicevoxClient(self.settings.voice_url),
             translate=self._to_japanese,
